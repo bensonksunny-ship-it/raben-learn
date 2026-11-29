@@ -5,6 +5,30 @@ const ELEMENT_ID = 'kiosk-qr-reader'
 
 type Status = 'closed' | 'starting' | 'open' | 'error'
 
+/** `getUserMedia`'s `DOMException.name` values, turned into a message that
+ *  says what's actually wrong instead of a one-size-fits-all "check permissions." */
+function cameraErrorMessage(err: unknown): string {
+  const name = err instanceof DOMException ? err.name : ''
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Camera permission was denied — allow camera access for this site in your browser settings, then try again.'
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'No camera was found on this device.'
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'The camera is already in use by another app or browser tab — close it there and try again.'
+    case 'OverconstrainedError':
+    case 'ConstraintNotSatisfiedError':
+      return "This device's camera doesn't support the required settings."
+    case 'SecurityError':
+      return 'Camera access is blocked on this page.'
+    default:
+      return "Couldn't access the camera — check permissions and try again."
+  }
+}
+
 /**
  * The Live Class kiosk's camera — a small inline "Tap to Scan" trigger beside
  * the header's other controls. Tapping it opens the live feed as its own
@@ -28,6 +52,11 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => boolean })
   // decodes from the raw, unmirrored video frames regardless of this CSS
   // transform, so flipping it can never break a scan.
   const [mirrored, setMirrored] = useState(true)
+  // The exact reason the browser refused the camera (permission denied vs.
+  // already in use vs. no camera at all) — these need genuinely different
+  // fixes, so collapsing them into one generic "check permissions" message
+  // left whoever hit it unable to tell which one they were looking at.
+  const [errorMessage, setErrorMessage] = useState('')
 
   useEffect(() => {
     onDecodeRef.current = onDecode
@@ -80,7 +109,7 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => boolean })
       reader = new Html5Qrcode(ELEMENT_ID)
       const cameras = await Html5Qrcode.getCameras()
       if (cancelledRef.current) return
-      if (cameras.length === 0) { setStatus('error'); return }
+      if (cameras.length === 0) { setErrorMessage('No camera was found on this device.'); setStatus('error'); return }
       // Most kiosk hardware is a single built-in (front-facing) webcam — pick
       // a rear/environment one only if there's genuinely more than one
       // camera to choose from, never force a facingMode a laptop doesn't have.
@@ -107,8 +136,11 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => boolean })
       if (cancelledRef.current) { void reader.stop().catch(() => {}); reader.clear(); return }
       readerRef.current = reader
       setStatus('open')
-    } catch {
-      if (!cancelledRef.current) setStatus('error')
+    } catch (err: unknown) {
+      if (!cancelledRef.current) {
+        setErrorMessage(cameraErrorMessage(err))
+        setStatus('error')
+      }
       try { await reader?.stop() } catch { /* never started */ }
       try { reader?.clear() } catch { /* nothing to clear */ }
     }
@@ -135,7 +167,7 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => boolean })
               {status === 'open' && <span className="kiosk-scan-dot" aria-hidden />}
             </div>
             {status === 'starting' && <p className="muted small" style={{ margin: 0 }}>Starting camera…</p>}
-            {status === 'error' && <p className="error small" style={{ margin: 0 }}>Couldn't access the camera — check permissions and try again.</p>}
+            {status === 'error' && <p className="error small" style={{ margin: 0 }}>{errorMessage}</p>}
           </div>
         </div>
       )}

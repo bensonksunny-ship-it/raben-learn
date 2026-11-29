@@ -1646,3 +1646,45 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .kiosk-preview-panel { background: var(--surface); border: 2px solid var(--border); border-radius: 18px; padding: 1.05rem 1.2rem; box-shadow: var(--shadow); }
 .kiosk-preview-title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text); }
 .kiosk-preview-topics { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.92rem; color: var(--text); }
+
+/* ── Exam Schedule: the winding "level houses" journey ──────────────── */
+.ej-path-outer { position: relative; max-width: 480px; margin: 2.5rem auto 0; }
+.ej-path-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ej-path-line { fill: none; stroke: #c9b28a; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 2 16; }
+
+.ej-level { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 0.35rem; width: 128px; transition: opacity 0.2s; }
+.ej-level.locked { opacity: 0.55; filter: grayscale(0.5); }
+.ej-level.dim { opacity: 0.3; }
+
+.ej-flag { font-size: 1.4rem; animation: ej-flag-bob 1.6s ease-in-out infinite; }
+@keyframes ej-flag-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+.ej-building {
+  display: flex; flex-direction: column-reverse; align-items: stretch;
+  width: 104px; border: none; padding: 0; font: inherit; background: none; cursor: pointer;
+  filter: drop-shadow(0 6px 10px rgba(10, 18, 40, 0.22));
+  transition: transform 0.15s;
+}
+.ej-building:not(:disabled):hover { transform: translateY(-3px); }
+.ej-building:disabled { cursor: default; filter: none; opacity: 0.4; }
+
+.ej-foundation { height: 14px; background: #6b5a46; border-radius: 0 0 8px 8px; }
+
+.ej-floor { height: 27px; display: flex; align-items: center; justify-content: center; position: relative; border-top: 1px solid rgba(0,0,0,0.15); overflow: hidden; }
+.ej-floor.construction { background: repeating-linear-gradient(45deg, #ffd54f, #ffd54f 8px, #ffb300 8px, #ffb300 16px); }
+.ej-floor.finished { background: linear-gradient(180deg, #8fd9ff, #4fb0e8); box-shadow: inset 0 0 10px rgba(255,255,255,0.5); }
+.ej-floor.empty { background: repeating-linear-gradient(45deg, #e2e6ef, #e2e6ef 6px, #d3d8e3 6px, #d3d8e3 12px); border-top-style: dashed; }
+.ej-floor-icon { font-size: 0.85rem; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25)); z-index: 1; }
+.ej-floor-progress { position: absolute; left: 0; bottom: 0; height: 4px; background: #2e7d32; transition: width 0.2s; }
+.ej-floor-more { height: 20px; background: #cfd6e4; color: #51607a; font-size: 0.68rem; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+
+.ej-roof { width: 0; height: 0; margin: 0 auto; border-left: 54px solid transparent; border-right: 54px solid transparent; border-bottom: 32px solid #8d6e63; }
+.ej-roof.complete { border-bottom-color: #f4b400; filter: drop-shadow(0 0 6px rgba(244,180,0,0.75)); }
+
+.ej-level-label { text-align: center; font-size: 0.78rem; line-height: 1.3; }
+
+.ej-modal { max-width: 640px; }
+.ej-progress-track { height: 6px; border-radius: 99px; background: var(--surface-soft); overflow: hidden; margin-top: 0.5rem; }
+.ej-progress-fill { height: 100%; background: #2e7d32; border-radius: 99px; transition: width 0.2s; }
+.ej-tag-finished { background: #eafaf0; border-color: #bfe8cf; color: #1f7a43; }
+.ej-tag-construction { background: #fff6e0; border-color: #ffdf8a; color: #9a6a00; }

@@ -80,11 +80,11 @@ export default function AppShell() {
       { to: '/exam-schedule', label: 'Exam Schedule', icon: '📝' },
     ] : []),
     ...(isStudent ? [
-      { to: '/student/planner', label: "Today's Plan", icon: '📅' },
-      { to: '/student/history', label: 'History', icon: '🏆' },
-      { to: '/exam-pathway', label: 'Exam Pathway', icon: '🏡' },
+      // These open as popups over the student dashboard.
+      { to: '/student?view=planner', label: 'Day Planner', icon: '🗓️' },
+      { to: '/student?view=history', label: 'History', icon: '🏆' },
+      { to: '/student?view=roadmap', label: 'My Roadmap', icon: '🛣️' },
       { to: '/exam', label: 'Exams', icon: '📝' },
-      { to: '/student/application', label: 'My Application', icon: '📋' },
     ] : []),
     ...(isManager ? [
       { to: '/manager?view=users', label: 'Users', icon: '👤' },

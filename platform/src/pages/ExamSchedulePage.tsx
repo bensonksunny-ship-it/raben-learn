@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { collection, getDocs } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { mapCourseDoc } from '../lib/courses'
@@ -514,6 +514,12 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
   const { firebaseUser, profile } = useAuth()
   const myId = firebaseUser?.uid ?? null
   const [openExamIds, setOpenExamIds] = useState<Set<string>>(new Set())
+  const [lockNotice, setLockNotice] = useState<string | null>(null)
+  useEffect(() => {
+    if (!lockNotice) return
+    const t = window.setTimeout(() => setLockNotice(null), 3500)
+    return () => window.clearTimeout(t)
+  }, [lockNotice])
   const [entries, setEntries] = useState<ExamScheduleEntry[]>([])
   const [courses, setCourses] = useState<Course[]>([])
   const [examInfo, setExamInfo] = useState<Map<string, ExamInfo>>(new Map())
@@ -718,6 +724,9 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
   const firstOpen = houses.findIndex((h, k) => h.floors.length > 0 && !complete[k])
   const carIndex = firstOpen >= 0 ? firstOpen : Math.max(0, houses.map((h) => h.floors.length > 0).lastIndexOf(true))
   const parked = points[carIndex]!
+  // Student levels unlock in order: Basement first, then each level once every
+  // earlier level with subjects is finished (all its Main Exams passed).
+  const blockerOf = houses.map((_, i) => (isStudent ? houses.slice(0, i).findIndex((h) => h.floors.length > 0 && !h.roofBuilt) : -1))
   const carAt = carPos ?? { x: parked.x, y: parked.y, rot: 0 }
   const dataReady = !loading && examReady && (isStudent ? resultsReady : topicsReady)
   const arrivalKey = `ej-arrived:${isStudent ? myId ?? '' : 'staff'}`
@@ -776,7 +785,7 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
     <div className="ej-page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
         <div>
-          <h1 style={{ marginBottom: '0.25rem' }}>{isStudent ? 'Exam Pathway' : 'Exam Schedule'}</h1>
+          <h1 style={{ marginBottom: '0.25rem' }}>{isStudent ? 'My Roadmap' : 'Exam Schedule'}</h1>
         </div>
         {!isStudent && (
           <div className="row" style={{ gap: '0.5rem' }}>
@@ -812,8 +821,8 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
               const { x: roadX, y } = points[i]!
               const x = houseXs[i]!
               const yardClean = i < carIndex || (i === carIndex && (phase === 'cleaning' || phase === 'done'))
-              const prev = houses[i - 1]
-              const locked = isStudent && prev !== undefined && prev.floors.length > 0 && !prev.roofBuilt
+              const blocker = blockerOf[i]!
+              const locked = blocker >= 0
               const empty = house.floors.length === 0
               const visibleFloors = house.floors
               const topicDone = house.floors.reduce((n, f) => n + f.topicDone, 0)
@@ -821,11 +830,15 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
               // The whole house (facade, front door, roof) is restored once every subject's Main Exam is done.
               const painted = !empty && house.roofBuilt
               // Green where the car has reached (done or the active stop), amber at the next stop, red beyond.
-              const signal = complete[i] || i <= carIndex ? 'green' : i === carIndex + 1 ? 'amber' : 'red'
+              const signal = locked ? 'red' : complete[i] || i <= carIndex ? 'green' : i === carIndex + 1 ? 'amber' : 'red'
               const groundBuilt = painted
               const inner = roadX > x ? 1 : -1 // the road is on this side of the house
               const wide = isWide(house)
-              const open = (target: Omit<Inspecting, 'levelId'> = {}) => { if (!empty) setInspecting({ levelId: house.levelId, ...target }) }
+              const open = (target: Omit<Inspecting, 'levelId'> = {}) => {
+                if (locked) { setLockNotice(`Finish other levels first — complete ${levelName(houses[blocker]!.levelId)} to unlock ${levelName(house.levelId)}.`); return }
+                if (!empty) setInspecting({ levelId: house.levelId, ...target })
+              }
+              const onLockedClick = locked ? { onClick: () => open() } : {}
               return (
                 <div key={house.levelId}>
                   <span
@@ -836,6 +849,7 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
                   <YardBack clean={yardClean} x={x} y={y} inner={inner} />
                   <YardFront clean={yardClean} cleaning={i === carIndex && phase === 'cleaning'} x={x} y={y} inner={inner} />
                   <div
+                    {...onLockedClick}
                     className={`ej-level${locked ? ' locked' : ''}${complete[i] ? ' complete' : ''}${wide ? ' wide' : ''}`}
                     style={{
                       left: `${x}%`,
@@ -843,6 +857,7 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
                       ['--fit' as string]: houseFit(house),
                     }}
                   >
+                    {locked && <span className="ej-lock" aria-hidden>🔒</span>}
                     {complete[i] && <span className="ej-sparkles" aria-hidden><i /><i /><i /><i /></span>}
                     {house.roofBuilt && <div className="ej-flag" aria-hidden>🚩</div>}
                     <div className="ej-plot">
@@ -911,11 +926,15 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
                     </div>
                   </div>
                   <span className="ej-stopline" style={{ left: `${roadX}%`, top: y + 34 }} aria-hidden />
-                  <span className="ej-crosswalk" style={{ left: `${roadX}%`, top: y + 48 }} aria-hidden />
-                  <span className="ej-stop-signal" style={{ left: `calc(${roadX}% + ${inner * 34}px)`, top: y + 6 }}><Signal state={signal} /></span>
-                  <div className="ej-sign centre" style={{ left: `${x}%`, top: y + 30 }}>
+                  <span {...onLockedClick} className={`ej-crosswalk${locked ? ' locked' : ''}`} style={{ left: `${roadX}%`, top: y + 48 }} aria-hidden />
+                  <span {...onLockedClick} className={`ej-stop-signal${locked ? ' locked' : ''}`} style={{ left: `calc(${roadX}% + ${inner * 34}px)`, top: y + 6 }}><Signal state={signal} /></span>
+                  <div
+                    className={`ej-sign centre${locked ? ' locked' : ''}`}
+                    style={{ left: `${x}%`, top: y + 30 }}
+                    {...(isStudent && !empty ? { role: 'button', tabIndex: 0, onClick: () => open(), onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } } } : {})}
+                  >
                     <div className="ej-sign-board">
-                      <strong>{levelName(house.levelId)}</strong>
+                      <strong>{locked ? '🔒 ' : ''}{levelName(house.levelId)}</strong>
                       {!empty && <span>{topicDone}/{topicTotal}{complete[i] ? ' ⭐' : house.roofBuilt ? ' 🏠' : ''}</span>}
                     </div>
                     <span className="ej-sign-post" aria-hidden />
@@ -923,6 +942,11 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
                 </div>
               )
             })}
+            {lockNotice && (
+              <div className="ej-lock-toast" role="status" aria-live="polite" onClick={() => setLockNotice(null)}>
+                <span aria-hidden>🔒</span>{lockNotice}
+              </div>
+            )}
             {tip && (
               <div className="ej-tip" style={{ left: tip.x, top: tip.y }} role="tooltip">
                 <strong>{tip.subject}</strong>

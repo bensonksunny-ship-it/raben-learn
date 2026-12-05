@@ -243,6 +243,9 @@ export interface PrioritySchedulerProps {
    *  (SchedulePage) instead places that action in its own consolidated toolbar
    *  and drives it imperatively via `ref` (see `PrioritySchedulerHandle`). */
   hideOwnToolbar?: boolean
+  /** False hides "Add school period" and makes school periods view-only even
+   *  while `editingAllowed` (a student booking their own sessions). Default true. */
+  canEditSchoolPeriods?: boolean
 }
 
 /** Imperative handle for callers that hide this component's own toolbar (see
@@ -274,6 +277,7 @@ export const PriorityScheduler = forwardRef<PrioritySchedulerHandle, PrioritySch
   examSchedules = [], onOpenExamSchedule, onScheduleExams,
   gridStartMin = GRID_START_MIN, gridEndMin = GRID_END_MIN,
   studyPlaceByCourseId = {},
+  canEditSchoolPeriods = true,
   hideOwnToolbar = false,
 }, ref) {
   const [modal, setModal] = useState<ModalState | null>(null)
@@ -693,7 +697,7 @@ export const PriorityScheduler = forwardRef<PrioritySchedulerHandle, PrioritySch
       return (
         <div key={row.period.id} style={{ display: 'flex', gap: '0.65rem' }}>
           {timeLabel}
-          {editingAllowed ? (
+          {editingAllowed && canEditSchoolPeriods ? (
             <button type="button" className="timetable-grid-card" style={{ flex: 1, margin: 0, background: periodColor.bg, borderTopColor: periodColor.text, color: periodColor.text }} onClick={() => { closeModal(); openLockedEditModal(day, row.period) }}>
               {content}
             </button>
@@ -767,7 +771,7 @@ export const PriorityScheduler = forwardRef<PrioritySchedulerHandle, PrioritySch
 
   return (
     <>
-      {editingAllowed && !hideOwnToolbar && (
+      {editingAllowed && canEditSchoolPeriods && !hideOwnToolbar && (
         <div className="row" style={{ marginBottom: '0.85rem', alignItems: 'center' }}>
           <button type="button" className="btn small secondary" onClick={() => openLockedAddModal()}>
             <LockIcon color="currentColor" /> Add school period
@@ -870,7 +874,7 @@ export const PriorityScheduler = forwardRef<PrioritySchedulerHandle, PrioritySch
                   <span className="timetable-grid-card-meta">{timeRange}{placeSuffix(period.courseId)}</span>
                 </>
               )
-              if (editingAllowed) {
+              if (editingAllowed && canEditSchoolPeriods) {
                 return (
                   <button key={period.id} type="button" className="timetable-grid-card" title={tooltip} style={{ ...gridPos, background: periodColor.bg, borderTopColor: periodColor.text, color: periodColor.text }} onClick={() => openLockedEditModal(d, period)}>
                     {content}
@@ -1046,7 +1050,7 @@ export const PriorityScheduler = forwardRef<PrioritySchedulerHandle, PrioritySch
                     </div>
                   )
                 })()}
-                {editingAllowed && (
+                {editingAllowed && canEditSchoolPeriods && (
                   <div className="row" style={{ marginTop: '1rem' }}>
                     <button type="button" className="btn small secondary" onClick={() => { const day = modal.day; closeModal(); openLockedAddModal(day) }}>+ Add school period</button>
                   </div>

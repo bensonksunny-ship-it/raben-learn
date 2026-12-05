@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { StudentApplicationForm } from '../components/StudentApplicationForm'
 
 export default function ProfilePage() {
-  const { profile, logout } = useAuth()
+  const { firebaseUser, profile, logout, refreshProfile } = useAuth()
 
   function handleLogout() {
     if (window.confirm('Are you sure you want to sign out?')) void logout()
@@ -11,10 +12,11 @@ export default function ProfilePage() {
   if (!profile) return null
 
   const isAdmin = profile.roles.includes('admin')
+  const isStudent = profile.roles.includes('student')
   const initials = profile.name.trim().split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
 
   return (
-    <div style={{ maxWidth: 480, margin: '0 auto' }}>
+    <div style={{ maxWidth: isStudent ? 860 : 480, margin: '0 auto' }}>
       <h1 style={{ marginBottom: '1.5rem' }}>You</h1>
 
       {/* Profile card */}
@@ -43,6 +45,19 @@ export default function ProfilePage() {
           </div>
         </div>
       </section>
+
+      {/* Student: the application, read-only once submitted, with Request Edit */}
+      {isStudent && firebaseUser && (
+        <section className="panel" style={{ marginBottom: '1.25rem' }}>
+          <h2 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>My Details</h2>
+          <StudentApplicationForm
+            studentId={firebaseUser.uid}
+            defaultName={profile.name}
+            mode="student"
+            onSaved={() => void refreshProfile()}
+          />
+        </section>
+      )}
 
       {/* Admin-only: User Management */}
       {isAdmin && (

@@ -46,6 +46,12 @@ export interface ApplicationDeclaration {
   signedOn: string
 }
 
+/** A student's request to edit a submitted/approved application, decided by a manager. */
+export interface ApplicationEditRequest {
+  status: 'pending' | 'approved' | 'declined'
+  note: string
+}
+
 export interface StudentApplication {
   /** The student's uid — or, for an applicant, their `applicants` doc id. */
   studentId: string
@@ -122,6 +128,9 @@ export interface StudentApplication {
   files: Partial<Record<ApplicationFileKind, ApplicationFileMeta>>
 
   reviewNote: string
+  /** Only written through `requestApplicationEdit` / `decideApplicationEdit` —
+   *  `saveApplication` never touches it (except clearing it on a resubmit). */
+  editRequest: ApplicationEditRequest | null
 }
 
 export function emptyApplication(studentId: string, fullName = ''): StudentApplication {
@@ -137,7 +146,7 @@ export function emptyApplication(studentId: string, fullName = ''): StudentAppli
     fatherIdType: '', fatherIdNumber: '', fatherIdReceived: false,
     motherIdType: '', motherIdNumber: '', motherIdReceived: false,
     parentIdName: '', parentIdType: '', declaration: null, files: {},
-    reviewNote: '',
+    reviewNote: '', editRequest: null,
   }
 }
 
@@ -180,7 +189,28 @@ export function normalizeApplication(studentId: string, d: Record<string, unknow
       : null,
     files,
     reviewNote: str(d.reviewNote),
+    editRequest: readEditRequest(d.editRequest),
   }
+}
+
+function readEditRequest(v: unknown): ApplicationEditRequest | null {
+  const r = v as Record<string, unknown> | null | undefined
+  if (!r || (r.status !== 'pending' && r.status !== 'approved' && r.status !== 'declined')) return null
+  return { status: r.status, note: str(r.note) }
+}
+
+/** Student side: ask a manager to unlock a submitted/approved application. */
+export async function requestApplicationEdit(studentId: string, note: string) {
+  await setDoc(doc(db, 'student_applications', studentId), {
+    editRequest: { status: 'pending', note: note.trim(), requestedAt: serverTimestamp() },
+  }, { mergeFields: ['editRequest'] })
+}
+
+/** Manager side: approve (unlocks editing until the student resubmits) or decline. */
+export async function decideApplicationEdit(studentId: string, approve: boolean, note: string, reviewerId?: string) {
+  await setDoc(doc(db, 'student_applications', studentId), {
+    editRequest: { status: approve ? 'approved' : 'declined', note, decidedAt: serverTimestamp(), decidedBy: reviewerId ?? null },
+  }, { mergeFields: ['editRequest'] })
 }
 
 /** True when a missing birth certificate or ID card has to be covered by a
@@ -228,9 +258,11 @@ export async function saveApplication(
   a: StudentApplication, status: ApplicationStatus,
   opts: { asStaff: boolean; reviewerId?: string; collection?: ApplicationCollection; db?: Firestore },
 ) {
-  const { reviewNote, studentIdReceived, fatherIdReceived, motherIdReceived, ...fields } = a
+  const { reviewNote, studentIdReceived, fatherIdReceived, motherIdReceived, editRequest, ...fields } = a
   const data: Record<string, unknown> = {
     ...fields,
+    // A student resubmitting after an approved edit request closes that request.
+    ...(!opts.asStaff && status === 'submitted' && editRequest ? { editRequest: null } : {}),
     status,
     updatedAt: serverTimestamp(),
     ...(status === 'submitted' ? { submittedAt: serverTimestamp() } : {}),

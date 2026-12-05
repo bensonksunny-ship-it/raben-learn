@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
+import { StudentHistory } from './StudentHistory'
+import { collection, getDocs } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { mapCourseDoc } from '../../lib/courses'
-import type { ClassTimetable, Course, ElectiveSchedule, ProgressEntry, Weekday } from '../../types'
+import type { ClassTimetable, Course, ElectiveSchedule, Weekday } from '../../types'
 import { OwlMascot } from '../../components/manager/OwlMascot'
 import { NavCard } from '../../components/manager/NavCard'
 import {
@@ -17,19 +18,45 @@ import {
 import { StudentDailyPlanner } from './StudentDailyPlanner'
 import { StudentCourseView } from './StudentCourseView'
 import { loadApplication, type ApplicationStatus } from '../../lib/studentApplication'
-import { computeStreak } from '../../lib/streak'
+import { QrScanner } from '../../components/kiosk/QrScanner'
+import { parseScanQr } from '../../lib/kioskScan'
+import { hasClassLoginToday, recordClassScan } from '../../lib/classLogin'
 
 // This one genuinely isn't loaded anywhere else yet, so lazy-loading it here keeps
 // its (PriorityScheduler-pulling) chunk out of the main bundle until opened.
 const StudentTimetableView = lazy(() => import('./StudentTimetableView').then((m) => ({ default: m.StudentTimetableView })))
+const ExamSchedulePage = lazy(() => import('../ExamSchedulePage').then((m) => ({ default: m.ExamSchedulePage })))
 
 // There's no separate "Course View" page/route to navigate to — a course opens as
 // a popup over this same Dashboard (same `?view=` mechanism as Timetable/Notes),
 // the same way every other action here works. Never a competing full-page view.
-type StudentView = 'timetable' | 'planner' | 'course'
+type StudentView = 'timetable' | 'planner' | 'history' | 'roadmap' | 'course'
 
 function isStudentView(v: string | null): v is StudentView {
-  return v === 'timetable' || v === 'planner' || v === 'course'
+  return v === 'timetable' || v === 'planner' || v === 'history' || v === 'roadmap' || v === 'course'
+}
+
+const VIEW_TITLE: Record<StudentView, string> = { timetable: 'Timetable', planner: 'Day Planner', history: 'History', roadmap: 'My Roadmap', course: 'Course' }
+
+/** The live countdown + progress bar for the class in session — ticks every second on its own. */
+function LiveClassTimer({ startMin, endMin }: { startMin: number; endMin: number }) {
+  const secNow = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() }
+  const [sec, setSec] = useState(secNow)
+  useEffect(() => {
+    const t = window.setInterval(() => setSec(secNow()), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  const total = Math.max(1, (endMin - startMin) * 60)
+  const left = Math.max(0, endMin * 60 - sec)
+  const pct = Math.min(100, Math.max(0, ((total - left) / total) * 100))
+  const mm = Math.floor(left / 60)
+  const ss = String(left % 60).padStart(2, '0')
+  return (
+    <>
+      <span className="class-focus-tag live" aria-live="off">Now · {mm}:{ss} left</span>
+      <span className="class-focus-bar live" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%` }} /></span>
+    </>
+  )
 }
 
 /** 12-hour clock label for an "HH:MM" string, e.g. "14:30" → "2:30 PM". */
@@ -43,145 +70,122 @@ function formatClock(hhmm: string): string {
 
 const JS_DAY_TO_WEEKDAY: (Weekday | null)[] = [null, 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-interface NextClassInfo { title: string; startTime: string; mentorName: string | null; status: 'now' | 'next' }
 
-/** The next class today — a locked period or an elective, whichever starts soonest
- *  from now (or is already running). Locked periods have no mentor field, so
- *  `mentorName` is only ever populated for an elective. */
-function computeNextClass(timetable: ClassTimetable, electives: ElectiveSchedule): NextClassInfo | null {
-  const now = new Date()
-  const weekday = JS_DAY_TO_WEEKDAY[now.getDay()]
-  if (!weekday) return null
-  const nowMin = now.getHours() * 60 + now.getMinutes()
+/** One class on today's timetable (a locked period or an elective). */
+interface TodayClass { title: string; startTime: string; mentorName: string | null; startMin: number; endMin: number }
 
-  const items = [
-    ...(timetable.days[weekday]?.periods ?? []).map((p) => ({
-      title: p.title, startTime: p.startTime, mentorName: null as string | null,
-      startMin: timeStrToMinutes(p.startTime) ?? 0, durationMinutes: p.durationMinutes,
-    })),
-    ...(electives.days[weekday]?.sessions ?? []).map((s) => ({
-      title: s.title, startTime: s.startTime, mentorName: s.mentorName ?? null,
-      startMin: timeStrToMinutes(s.startTime) ?? 0, durationMinutes: s.durationMinutes,
-    })),
+/** Today's classes in time order — empty on Sundays. */
+function todayClasses(timetable: ClassTimetable, electives: ElectiveSchedule): TodayClass[] {
+  const weekday = JS_DAY_TO_WEEKDAY[new Date().getDay()]
+  if (!weekday) return []
+  const at = (startTime: string, durationMinutes: number) => { const startMin = timeStrToMinutes(startTime) ?? 0; return { startMin, endMin: startMin + durationMinutes } }
+  return [
+    ...(timetable.days[weekday]?.periods ?? []).map((p) => ({ title: p.title, startTime: p.startTime, mentorName: null as string | null, ...at(p.startTime, p.durationMinutes) })),
+    ...(electives.days[weekday]?.sessions ?? []).map((x) => ({ title: x.title, startTime: x.startTime, mentorName: x.mentorName ?? null, ...at(x.startTime, x.durationMinutes) })),
   ].sort((a, b) => a.startMin - b.startMin)
-
-  const inProgress = items.find((i) => i.startMin <= nowMin && nowMin < i.startMin + i.durationMinutes)
-  if (inProgress) return { title: inProgress.title, startTime: inProgress.startTime, mentorName: inProgress.mentorName, status: 'now' }
-  const upcoming = items.find((i) => i.startMin >= nowMin)
-  if (upcoming) return { title: upcoming.title, startTime: upcoming.startTime, mentorName: upcoming.mentorName, status: 'next' }
-  return null
 }
+
+const minutesNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() }
+const clockOf = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 
 export function StudentDashboard() {
   const { firebaseUser, profile } = useAuth()
   const uid = firebaseUser?.uid
   const [courses, setCourses] = useState<Course[]>([])
-  const [progress, setProgress] = useState<Record<string, { total: number; done: number; review: number }>>({})
-  const [plan, setPlan] = useState<{ items: { id: string; done: boolean; activityTitle: string }[] } | null>(null)
-  const [streak, setStreak] = useState<number | null>(null)
-  const [loading, setLoading] = useState(true)
 
-  const [nextClass, setNextClass] = useState<NextClassInfo | null>(null)
-  const [loadingSchedule, setLoadingSchedule] = useState(true)
+  const [today, setToday] = useState<TodayClass[]>([])
+  // Re-checked every 30s so class hours start and end on their own.
+  const [nowMin, setNowMin] = useState(minutesNow)
+  useEffect(() => {
+    const t = window.setInterval(() => setNowMin(minutesNow()), 30_000)
+    return () => window.clearInterval(t)
+  }, [])
+  // Class hours: from the first class's start to the last class's end today.
+  const inClassHours = today.length > 0 && nowMin >= today[0]!.startMin && nowMin < Math.max(...today.map((c) => c.endMin))
 
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const rawView = searchParams.get('view')
-  const view = isStudentView(rawView) ? rawView : null
-  const openCourseId = searchParams.get('course')
-  function closeView() { navigate('/student') }
-  function openCourse(courseId: string) { navigate(`/student?view=course&course=${courseId}`) }
+  // Popups open in place (local state, the URL never changes); an old `?view=` link still opens its popup once.
+  const [view, setView] = useState<StudentView | null>(() => { const v = searchParams.get('view'); return isStudentView(v) ? v : null })
+  const [openCourseId, setOpenCourseId] = useState<string | null>(() => searchParams.get('course'))
+  // Launch sequence: the light modal shell mounts first, animates in (`isOpen`),
+  // and only then does the heavy view inside mount (`contentReady`), so nothing
+  // re-renders the page during the pop-up motion.
+  const [isOpen, setIsOpen] = useState(false)
+  const [contentReady, setContentReady] = useState(false)
+  const closeTimer = useRef<number | null>(null)
+  function openView(v: StudentView) {
+    if (closeTimer.current !== null) { window.clearTimeout(closeTimer.current); closeTimer.current = null }
+    setContentReady(false); setIsOpen(false); setView(v)
+  }
+  function closeView() {
+    setIsOpen(false)
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null
+      setView(null); setContentReady(false); setOpenCourseId(null)
+      if (searchParams.has('view')) navigate('/student', { replace: true })
+    }, 200)
+  }
+  // Shell mounted closed → next frame flips it open (so the transition runs).
+  useEffect(() => {
+    if (!view || isOpen) return
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(() => setIsOpen(true)) })
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2) }
+  }, [view, isOpen])
+  // Content mounts once the entrance has finished — `onTransitionEnd` normally,
+  // this timer as the guaranteed fallback (tab hidden, reduced motion, …).
+  useEffect(() => {
+    if (!isOpen || contentReady) return
+    const t = window.setTimeout(() => setContentReady(true), 240)
+    return () => window.clearTimeout(t)
+  }, [isOpen, contentReady])
+  useEffect(() => () => { if (closeTimer.current !== null) window.clearTimeout(closeTimer.current) }, [])
+  // A launcher tile (`/student?view=…`) clicked while already on the dashboard.
+  const paramView = searchParams.get('view')
+  const paramCourse = searchParams.get('course')
+  const [seenParams, setSeenParams] = useState(`${paramView}|${paramCourse}`)
+  if (seenParams !== `${paramView}|${paramCourse}`) {
+    setSeenParams(`${paramView}|${paramCourse}`)
+    if (isStudentView(paramView)) { setView(paramView); setOpenCourseId(paramCourse) }
+  }
+  useEffect(() => {
+    if (!view) return
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') closeView() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
-  const load = useCallback(async () => {
-    if (!uid || !profile) return
-    try {
-      const courseIds = profile.courseIds ?? []
-      const [coursesSnap, sessionsSnap, progSnap, planSnap] = await Promise.all([
-        getDocs(collection(db, 'courses')),
-        getDocs(collection(db, 'sessions')),
-        getDocs(query(collection(db, 'student_lesson_progress'), where('studentId', '==', uid))),
-        getDoc(doc(db, 'student_daily_plans', `${uid}_${todayStr()}`)),
-      ])
-
-      // Streak loads on its own so a failure here never blanks the dashboard.
-      getDocs(query(collection(db, 'student_daily_plans'), where('studentId', '==', uid)))
-        .then((plansSnap) => {
-          const kept = new Set<string>()
-          plansSnap.forEach((d) => {
-            const x = d.data()
-            const items = (x.items as { done?: boolean }[]) ?? []
-            if (typeof x.date === 'string' && items.some((i) => i.done)) kept.add(x.date)
-          })
-          setStreak(computeStreak(kept, todayStr()))
-        })
-        .catch((e) => console.error('StudentDashboard streak load failed', e))
-
-      const courseList: Course[] = []
-      coursesSnap.forEach((d) => {
-        if (courseIds.length === 0 || courseIds.includes(d.id))
-          courseList.push(mapCourseDoc(d))
+  // Courses — only for an old `?view=course` link's popup.
+  const courseIdsKey = (profile?.courseIds ?? []).join(',')
+  useEffect(() => {
+    if (!uid) return
+    let cancelled = false
+    const courseIds = courseIdsKey ? courseIdsKey.split(',') : []
+    getDocs(collection(db, 'courses'))
+      .then((snap) => {
+        if (cancelled) return
+        const list: Course[] = []
+        snap.forEach((d) => { if (courseIds.length === 0 || courseIds.includes(d.id)) list.push(mapCourseDoc(d)) })
+        setCourses(list)
       })
-      courseList.sort((a, b) => a.title.localeCompare(b.title))
-      setCourses(courseList)
-
-      const activityCountByCourse = new Map<string, number>()
-      const sessionCourseMap = new Map<string, string>()
-      sessionsSnap.forEach((d) => {
-        const x = d.data()
-        const cid = (x.courseId as string) ?? ''
-        const activities = (x.activities as Array<{ id: string }>) ?? []
-        activityCountByCourse.set(cid, (activityCountByCourse.get(cid) ?? 0) + activities.length)
-        sessionCourseMap.set(d.id, cid)
-      })
-
-      const progMap: Record<string, { total: number; done: number; review: number }> = {}
-      for (const c of courseList) progMap[c.id] = { total: activityCountByCourse.get(c.id) ?? 0, done: 0, review: 0 }
-
-      progSnap.forEach((d) => {
-        const x = d.data()
-        const sid = (x.sessionId as string) ?? (x.lessonId as string)
-        const cid = sessionCourseMap.get(sid) ?? ''
-        const entries = (x.entries as ProgressEntry[]) ?? []
-        if (progMap[cid]) {
-          entries.forEach((e) => {
-            if (e.status === 'completed') progMap[cid].done++
-            if (e.status === 'review') progMap[cid].review++
-          })
-        }
-      })
-      setProgress(progMap)
-
-      if (planSnap.exists()) {
-        const d = planSnap.data()
-        setPlan({ items: (d.items as { id: string; done: boolean; activityTitle: string }[]) ?? [] })
-      }
-    } catch (e) {
-      console.error('StudentDashboard load failed', e)
-    } finally { setLoading(false) }
-  }, [uid, profile])
-
-  useEffect(() => { if (uid && profile) void load() }, [uid, profile, load])
+      .catch((e) => console.error('StudentDashboard load failed', e))
+    return () => { cancelled = true }
+  }, [uid, courseIdsKey])
 
   useEffect(() => {
     void (async () => {
       try {
         const { timetable, electives } = await loadEffectiveWeekSchedule(db, weekKeyOf(todayStr()))
-        setNextClass(computeNextClass(timetable, electives))
+        setToday(todayClasses(timetable, electives))
       } catch (e) {
         console.error('StudentDashboard schedule load failed', e)
-        setNextClass(computeNextClass(createDefaultTimetable(), createDefaultElectives()))
-      } finally {
-        setLoadingSchedule(false)
+        setToday(todayClasses(createDefaultTimetable(), createDefaultElectives()))
       }
     })()
   }, [])
 
-  const todayDone = plan?.items.filter((i) => i.done).length ?? 0
-  const todayTotal = plan?.items.length ?? 0
-  const totalDone = Object.values(progress).reduce((s, p) => s + p.done, 0)
-  const totalActivities = Object.values(progress).reduce((s, p) => s + p.total, 0)
-  const overallPct = totalActivities > 0 ? Math.round((totalDone / totalActivities) * 100) : 0
-  const totalReview = Object.values(progress).reduce((s, p) => s + p.review, 0)
 
   const firstName = profile?.name?.split(' ')[0] ?? 'there'
 
@@ -197,8 +201,95 @@ export function StudentDashboard() {
   }, [uid])
   const showApplicationBanner = applicationStatus === null || applicationStatus === 'draft' || applicationStatus === 'changes_requested'
 
+  /**
+   * What the hub puts front and centre during class hours. Add more entries
+   * here to feature them too — everything else on the hub is dimmed meanwhile.
+   */
+  // Class login: during class hours the hub stays locked to the class items
+  // and the scanner until the student scans their own ID card.
+  const [classLoggedIn, setClassLoggedIn] = useState<boolean | null>(null)
+  const [scanMsg, setScanMsg] = useState<{ tone: 'ok' | 'error' | 'busy'; text: string } | null>(null)
+  useEffect(() => {
+    if (!uid) return
+    let cancelled = false
+    void hasClassLoginToday(uid).then((v) => { if (!cancelled) setClassLoggedIn(v) }).catch(() => { if (!cancelled) setClassLoggedIn(false) })
+    return () => { cancelled = true }
+  }, [uid])
+  const scanLocked = inClassHours && classLoggedIn !== true
+  function onScan(text: string): boolean {
+    const card = parseScanQr(text)
+    if (!card) { setScanMsg({ tone: 'error', text: "That isn't an ID card QR code." }); return false }
+    if (card.studentId !== uid) { setScanMsg({ tone: 'error', text: 'That is not your ID card — scan your own card.' }); return false }
+    setScanMsg({ tone: 'busy', text: 'Logging you in…' })
+    void recordClassScan(card.studentId, card.qrToken)
+      .then((res) => {
+        if (res.kind === 'no-school') { setScanMsg({ tone: 'error', text: 'No classes to log in to right now.' }); return }
+        setClassLoggedIn(true)
+        setScanMsg({ tone: 'ok', text: res.kind === 'recorded' && res.checkpoint.status === 'late' ? 'Logged in (late) ✓' : 'Logged in ✓' })
+      })
+      .catch((e: unknown) => setScanMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not log you in' }))
+    return true
+  }
+
+  const classHourItems: { key: string; node: ReactNode }[] = inClassHours ? [
+    ...(scanLocked ? [{
+      key: 'scan',
+      node: (
+        <section className="panel class-scan">
+          <div className="class-scan-icon" aria-hidden>🪪</div>
+          <div className="class-scan-text">
+            <h2>Class login</h2>
+            <p>Scan your ID card to start class</p>
+            {scanMsg && <p className={`class-scan-msg ${scanMsg.tone}`} role="status">{scanMsg.text}</p>}
+          </div>
+          {classLoggedIn === null ? <span className="muted small">Checking…</span> : <QrScanner onDecode={onScan} />}
+        </section>
+      ),
+    }] : []),
+    {
+      key: 'timetable',
+      node: (
+        <section className="panel class-focus">
+          <div className="class-focus-head">
+            <span className="class-focus-live" aria-hidden />
+            <h2>Class in session</h2>
+            <button type="button" className="btn small secondary" onClick={() => openView('timetable')}>Full timetable</button>
+          </div>
+          {(() => {
+            const cur = today.find((c) => nowMin >= c.startMin && nowMin < c.endMin)
+            const next = today.find((c) => c.startMin > nowMin)
+            const pinned = cur ?? next
+            const rest = today.filter((c) => c !== pinned)
+            return (
+              <>
+                {pinned && (
+                  <div className={`class-focus-item${cur ? ' now' : ''}`}>
+                    <span className="class-focus-time">{formatClock(pinned.startTime)} – {formatClock(clockOf(pinned.endMin))}</span>
+                    <span className="class-focus-title">{pinned.title}{pinned.mentorName ? <span className="muted small"> · {pinned.mentorName}</span> : null}</span>
+                    {cur ? <LiveClassTimer startMin={cur.startMin} endMin={cur.endMin} /> : <span className="class-focus-tag">Next · in {pinned.startMin - nowMin} min</span>}
+                  </div>
+                )}
+                {rest.length > 0 && (
+                  <div className="class-strip" aria-label="Today's other classes">
+                    {rest.map((c, k) => (
+                      <span key={k} className={`class-strip-chip c${k % 6}${nowMin >= c.endMin ? ' done' : ''}`}>
+                        <b>{formatClock(c.startTime)}</b>{c.title}{nowMin >= c.endMin && <span className="class-strip-check" aria-label="done">✓</span>}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            )
+          })()}
+        </section>
+      ),
+    },
+  ] : []
+
   return (
     <div>
+      {classHourItems.length > 0 && <div className="class-focus-stack">{classHourItems.map((it) => <div key={it.key}>{it.node}</div>)}</div>}
+      {!scanLocked && <div className={classHourItems.length > 0 ? 'hub-dimmed' : undefined}>
       {/* Hero — just the mascot (kept for the same illustrated identity every
           dashboard uses) and a plain title. No date, no tagline, no emoji. */}
       <div className="panel" style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', marginBottom: '1.5rem', flexWrap: 'wrap', borderRadius: 'calc(var(--radius) + 10px)' }}>
@@ -213,196 +304,51 @@ export function StudentDashboard() {
               {applicationStatus === 'changes_requested' ? '📋 Your application needs a few changes' : '📋 Please complete your application'}
             </h2>
           </div>
-          <Link to="/student/application" className="btn primary">
+          <Link to="/profile" className="btn primary">
             {applicationStatus === null ? 'Start application' : 'Continue'}
           </Link>
         </div>
       )}
 
-      {/* Today's schedule — next class summary, plain text only (no status pill,
-          no mentor name) so it reads as one simple line. */}
-      <div className="panel" style={{ marginBottom: '1.75rem', borderRadius: 'calc(var(--radius) + 10px)' }}>
-        <h2 style={{ margin: '0 0 0.6rem', fontSize: '1rem' }}>Today's Schedule</h2>
-        {loadingSchedule ? (
-          <p className="muted small" style={{ margin: 0 }}>Loading…</p>
-        ) : !nextClass ? (
-          <p className="muted small" style={{ margin: 0 }}>No more classes scheduled for today.</p>
-        ) : (
-          <p style={{ margin: 0, fontSize: '0.98rem' }}>
-            {nextClass.status === 'now' ? 'Now' : 'Next'}: {nextClass.title} at {formatClock(nextClass.startTime)}
-          </p>
-        )}
-      </div>
 
       {/* Student Action Grid — minimal cards: bold title only, no icon/subtitle/arrow.
-          Just Timetable and Notes — courses live in the "My Courses" section below,
-          not a separate card/view. */}
-      <div className="nav-card-grid student-action-grid" style={{ marginBottom: '1.75rem' }}>
-        <NavCard title="Timetable" color="#8b5cf6" to="/student?view=timetable" minimal />
-        <NavCard title="Notes" color="#059669" to="/student?view=planner" minimal />
+          Timetable, Day Planner and My Roadmap. */}
+      <div className="nav-card-grid student-action-grid" style={{ marginBottom: '1.25rem' }}>
+        <NavCard title="Timetable" color="#8b5cf6" onClick={() => openView('timetable')} minimal />
+        <NavCard title="🗓️ Day Planner" color="#059669" onClick={() => openView('planner')} minimal />
+        <NavCard title="My Roadmap" color="#d97706" onClick={() => openView('roadmap')} minimal />
       </div>
+      </div>}
 
-      {loading ? <p className="muted">Loading…</p> : (
-        <>
-          {/* Stat cards — the streak leads: school days in a row with plan work done. */}
-          <div className="dash-stat-grid" style={{ marginBottom: '1.75rem' }}>
-            {([
-              { icon: '🔥', value: streak ?? '—', label: 'Day Streak', sub: streak === 1 ? 'day in a row' : 'days in a row', color: streak ? '#ea580c' : 'var(--muted-2)', to: '/student/planner' },
-              { icon: '✅', value: `${todayDone}/${todayTotal}`, label: "Today's Plan", sub: todayTotal === 0 ? 'no plan yet' : `${todayTotal - todayDone} remaining`, color: '#059669', to: '/student/planner' },
-              { icon: '📈', value: `${overallPct}%`, label: 'Overall Progress', sub: `${totalDone} completed`, color: '#7c3aed', to: '/student/history' },
-              { icon: '⏳', value: totalReview, label: 'Under Review', sub: 'pending mentor', color: totalReview > 0 ? '#d97706' : 'var(--muted-2)', to: '/student/history' },
-            ] as const).map((s) => (
-              <Link key={s.label} to={s.to} className="panel dash-stat-card">
-                <span className="dash-stat-icon">{s.icon}</span>
-                <span className="dash-stat-value" style={{ color: s.color }}>{s.value}</span>
-                <span className="dash-stat-label">{s.label}</span>
-                <span className="muted small">{s.sub}</span>
-                <span className="dash-stat-arrow" aria-hidden>→</span>
-              </Link>
-            ))}
-          </div>
-
-          <div className="dash-two-col">
-            {/* Quick actions */}
-            <section className="panel">
-              <h2 style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Quick Actions</h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {[
-                  { to: '/student/planner', icon: '📅', label: "Today's Plan" },
-                  { to: '/student/history', icon: '🏆', label: 'History' },
-                ].map((a) => (
-                  <Link key={a.to} to={a.to} className="dash-action-link">
-                    <span style={{ fontSize: '1.3rem', flexShrink: 0 }}>{a.icon}</span>
-                    <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>{a.label}</div>
-                    <span style={{ marginLeft: 'auto', color: 'var(--muted-2)', fontSize: '1rem' }}>›</span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-
-            {/* Today's plan snapshot */}
-            <section className="panel">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Today's Plan</h2>
-                {todayTotal > 0 && (
-                  <span style={{ background: '#059669', color: '#fff', borderRadius: 99, padding: '0.15rem 0.65rem', fontSize: '0.75rem', fontWeight: 700 }}>
-                    {todayDone}/{todayTotal}
-                  </span>
-                )}
-              </div>
-
-              {todayTotal === 0 ? (
-                <div style={{ textAlign: 'center', padding: '2rem 0', color: 'var(--muted-2)' }}>
-                  <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>📅</div>
-                  <div className="small">No plan for today yet</div>
-                  <Link to="/student/planner" className="btn primary small" style={{ marginTop: '0.75rem', display: 'inline-flex' }}>Open Planner</Link>
-                </div>
-              ) : (
-                <>
-                  <div className="dash-progress-bar" style={{ marginBottom: '0.85rem' }}>
-                    <div className="dash-progress-fill" style={{ width: `${todayTotal > 0 ? Math.round((todayDone / todayTotal) * 100) : 0}%`, background: '#059669' }} />
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    {(plan?.items ?? []).slice(0, 5).map((item) => (
-                      <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.45rem 0.6rem', borderRadius: 8, background: item.done ? '#f0fdf4' : 'var(--surface-soft)', border: '1px solid var(--border)' }}>
-                        <span style={{ fontSize: '0.9rem' }}>{item.done ? '✅' : '⬜'}</span>
-                        <span style={{ fontSize: '0.88rem', flex: 1, color: item.done ? 'var(--muted-2)' : 'var(--text)', textDecoration: item.done ? 'line-through' : 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.activityTitle}</span>
-                      </div>
-                    ))}
-                    {(plan?.items.length ?? 0) > 5 && (
-                      <Link to="/student/planner" className="muted small" style={{ textAlign: 'center', paddingTop: '0.25rem' }}>
-                        +{(plan?.items.length ?? 0) - 5} more — View all →
-                      </Link>
-                    )}
-                  </div>
-                </>
-              )}
-            </section>
-          </div>
-
-          {/* My Courses — the one place a student opens a course. Clicking a card
-              opens it as a popup over this Dashboard (?view=course), never a
-              separate full-page "Course View". */}
-          <section className="panel">
-            <h2 style={{ fontSize: '1.1rem', marginBottom: '1.1rem' }}>My Courses</h2>
-            {courses.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>No courses assigned yet.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-                {courses.map((c) => {
-                  const p = progress[c.id] ?? { total: 0, done: 0, review: 0 }
-                  const pct = p.total === 0 ? 0 : Math.round((p.done / p.total) * 100)
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => openCourse(c.id)}
-                      style={{ textAlign: 'left', background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', color: 'inherit', display: 'block', width: '100%' }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', gap: '0.5rem', flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{c.title}</span>
-                          <span className="muted small">{p.done} of {p.total} done</span>
-                          {p.review > 0 && (
-                            <span style={{ background: '#fef3c7', color: '#92400e', borderRadius: 99, padding: '0.1rem 0.5rem', fontSize: '0.72rem', fontWeight: 700 }}>
-                              ⏳ {p.review} under review
-                            </span>
-                          )}
-                        </div>
-                        <span style={{ fontWeight: 700, fontSize: '0.92rem', color: pct === 100 ? '#059669' : 'var(--primary)', flexShrink: 0 }}>
-                          {pct}%
-                        </span>
-                      </div>
-                      <div className="dash-progress-bar">
-                        <div className="dash-progress-fill" style={{ width: `${pct}%`, background: pct === 100 ? '#10b981' : 'var(--primary)' }} />
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </section>
-        </>
-      )}
-
-      {/* Action-grid popups — same `?view=` overlay pattern as ManagerDashboard. */}
-      {view && (() => {
-        const isFullscreen = view === 'timetable'
-        return (
+      {/* In-place popups — the dashboard stays underneath. */}
+      {view && (
+        <div className={`modal-backdrop dash-view-backdrop${isOpen ? ' is-open' : ''}`} onClick={closeView}>
           <div
-            className={`modal-backdrop${isFullscreen ? ' modal-backdrop-fullscreen' : ''}`}
-            onClick={closeView}
+            className={`modal dash-view-modal${view === 'timetable' || view === 'roadmap' ? ' wide' : ''}${isOpen ? ' is-open' : ''}`}
+            onTransitionEnd={(e) => { if (e.target === e.currentTarget && isOpen) setContentReady(true) }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={VIEW_TITLE[view]}
+            onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className={`modal manager-view-modal${isFullscreen ? ' manager-view-modal-fullscreen' : ''}`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                aria-label="Close"
-                className={`btn small ghost manager-view-close${isFullscreen ? ' manager-view-close-fullscreen' : ''}`}
-                onClick={closeView}
-              >
-                {isFullscreen ? '✕' : '✕ Close'}
-              </button>
-              {isFullscreen ? (
-                <div className="manager-view-fullscreen-body">
-                  <Suspense fallback={<p className="muted">Loading…</p>}>
-                    <StudentTimetableView />
-                  </Suspense>
-                </div>
-              ) : view === 'planner' ? (
-                <StudentDailyPlanner />
-              ) : view === 'course' && openCourseId ? (
-                (() => {
-                  const openCourseObj = courses.find((c) => c.id === openCourseId)
-                  return openCourseObj ? <StudentCourseView course={openCourseObj} /> : <p className="muted">Course not found.</p>
-                })()
-              ) : null}
+            <button type="button" aria-label="Close" className="dash-view-close" onClick={closeView}>×</button>
+            <div className="dash-view-body">
+              {!contentReady ? <div className="dash-view-placeholder" aria-busy="true"><span /><span /><span /></div> : (
+              <Suspense fallback={<div className="dash-view-placeholder" aria-busy="true"><span /><span /><span /></div>}>
+                {view === 'timetable' ? <StudentTimetableView />
+                  : view === 'planner' ? <StudentDailyPlanner />
+                  : view === 'history' ? <StudentHistory />
+                  : view === 'roadmap' ? <ExamSchedulePage mode="student" />
+                  : openCourseId ? (() => {
+                    const openCourseObj = courses.find((c) => c.id === openCourseId)
+                    return openCourseObj ? <StudentCourseView course={openCourseObj} /> : <p className="muted">Course not found.</p>
+                  })() : null}
+              </Suspense>
+              )}
             </div>
           </div>
-        )
-      })()}
+        </div>
+      )}
     </div>
   )
 }

@@ -270,12 +270,29 @@ service cloud.firestore {
         && request.resource.data.studentId == sid
         && request.resource.data.status in ['draft', 'submitted']
         && !request.resource.data.keys().hasAny(['reviewNote', 'reviewedAt', 'reviewedBy', 'studentIdReceived', 'fatherIdReceived', 'motherIdReceived']);
-      allow update: if (isOwner(sid) || isPublicApplyLink('student_applications', sid))
+      // Parent's no-login link: unchanged — fill + resubmit until approved.
+      allow update: if isPublicApplyLink('student_applications', sid)
         && resource.data.status != 'approved'
         && request.resource.data.studentId == sid
         && request.resource.data.status in ['draft', 'submitted', 'changes_requested']
         && (request.resource.data.status != 'changes_requested' || resource.data.status == 'changes_requested')
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviewNote', 'reviewedAt', 'reviewedBy', 'studentIdReceived', 'fatherIdReceived', 'motherIdReceived']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviewNote', 'reviewedAt', 'reviewedBy', 'studentIdReceived', 'fatherIdReceived', 'motherIdReceived', 'editRequest']);
+      // The student themselves: once submitted/approved the application is
+      // read-only — they can only file an edit request (status 'pending'),
+      // and edit again only after a manager approves it (resubmitting clears it).
+      allow update: if isOwner(sid)
+        && request.resource.data.studentId == sid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviewNote', 'reviewedAt', 'reviewedBy', 'studentIdReceived', 'fatherIdReceived', 'motherIdReceived'])
+        && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['editRequest'])
+            && resource.data.status in ['submitted', 'approved']
+            && request.resource.data.editRequest.status == 'pending')
+          ||
+          ((resource.data.status in ['draft', 'changes_requested'] || resource.data.get('editRequest', {}).get('status', '') == 'approved')
+            && (request.resource.data.status in ['draft', 'submitted', 'changes_requested'] || request.resource.data.status == resource.data.status)
+            && (request.resource.data.status != 'changes_requested' || resource.data.status == 'changes_requested')
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['editRequest']) || request.resource.data.editRequest == null))
+        );
     }
     // Prospective students from "+ New Student" — same shape as a student
     // application, but no account yet. Staff-only; "Recruit Student" creates the

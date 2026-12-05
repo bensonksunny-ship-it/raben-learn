@@ -3,7 +3,7 @@ import { doc, updateDoc, type Firestore } from 'firebase/firestore'
 import { db as defaultDb } from '../firebase/config'
 import { formatFirebaseError } from '../lib/formatFirebaseError'
 import {
-  FILE_KIND_LABEL, deleteApplicationFile, loadApplication, loadApplicationFile, needsParentDeclaration,
+  FILE_KIND_LABEL, decideApplicationEdit, deleteApplicationFile, loadApplication, requestApplicationEdit, loadApplicationFile, needsParentDeclaration,
   saveApplication, uploadApplicationFile, validateApplication,
   type ApplicationCollection, type ApplicationFileKind, type ApplicationStatus, type StudentApplication,
 } from '../lib/studentApplication'
@@ -61,6 +61,8 @@ interface Props {
   db?: Firestore
   /** Called after any save, with the new status (e.g. so a list can refresh). */
   onSaved?: (status: ApplicationStatus) => void
+  /** Staff mode — after approving/declining a student's edit request. */
+  onEditRequestDecided?: () => void
 }
 
 /**
@@ -69,7 +71,7 @@ interface Props {
  * declaration in place of a missing one). Uploads save straight away; the text
  * fields save on "Save draft"/"Submit" (or the staff actions).
  */
-export function StudentApplicationForm({ studentId, defaultName, mode, reviewerId, coll: collProp, db = defaultDb, onSaved }: Props) {
+export function StudentApplicationForm({ studentId, defaultName, mode, reviewerId, coll: collProp, db = defaultDb, onSaved, onEditRequestDecided }: Props) {
   const coll: ApplicationCollection = collProp ?? (mode === 'applicant' ? 'applicants' : 'student_applications')
   const asStaff = mode === 'staff' || mode === 'applicant'
   const [app, setApp] = useState<StudentApplication | null>(null)
@@ -79,6 +81,8 @@ export function StudentApplicationForm({ studentId, defaultName, mode, reviewerI
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [showMissing, setShowMissing] = useState(false)
+  const [requesting, setRequesting] = useState(false)
+  const [requestNote, setRequestNote] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -92,7 +96,8 @@ export function StudentApplicationForm({ studentId, defaultName, mode, reviewerI
     return error ? <p className="error">{error}</p> : <p className="muted">Loading application…</p>
   }
 
-  const locked = ((mode === 'student' || mode === 'public') && app.status === 'approved') || app.status === 'recruited'
+  const editUnlocked = mode === 'student' && app.editRequest?.status === 'approved'
+  const locked = ((mode === 'student' || mode === 'public') && app.status === 'approved' && !editUnlocked) || app.status === 'recruited'
   const missing = validateApplication(app)
   const set = (patch: Partial<StudentApplication>) => { setApp({ ...app, ...patch }); setNotice('') }
 
@@ -192,6 +197,70 @@ export function StudentApplicationForm({ studentId, defaultName, mode, reviewerI
     void persist(app, 'changes_requested', 'Sent back to the student with your note.')
   }
 
+  async function sendEditRequest() {
+    if (!app) return
+    setBusy(true); setError('')
+    try {
+      await requestApplicationEdit(studentId, requestNote)
+      setApp({ ...app, editRequest: { status: 'pending', note: requestNote.trim() } })
+      setRequesting(false); setRequestNote('')
+    } catch (e) {
+      setError(formatFirebaseError(e, 'Could not send the request'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function decideEdit(approve: boolean) {
+    if (!app?.editRequest) return
+    setBusy(true); setError('')
+    try {
+      await decideApplicationEdit(studentId, approve, app.editRequest.note, reviewerId)
+      setApp({ ...app, editRequest: { ...app.editRequest, status: approve ? 'approved' : 'declined' } })
+      setNotice(approve ? 'Edit access granted.' : 'Edit request declined.')
+      onEditRequestDecided?.()
+    } catch (e) {
+      setError(formatFirebaseError(e, 'Could not update the request'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Student, after submitting: a read-only profile, editable again only once a manager approves an edit request.
+  if (mode === 'student' && (app.status === 'submitted' || app.status === 'approved') && !editUnlocked) {
+    const pending = app.editRequest?.status === 'pending'
+    return (
+      <div className="app-profile">
+        <div className="app-profile-head">
+          <ApplicationStatusTag status={app.status} />
+          {pending && <span className="tag app-pending-tag">Pending edit approval from manager</span>}
+          <span style={{ flex: 1 }} />
+          {!pending && <button type="button" className="btn small secondary" onClick={() => { setRequesting(true); setError('') }}>✏️ Request Edit</button>}
+        </div>
+        {app.editRequest?.status === 'declined' && <p className="small" style={{ color: 'var(--danger)', margin: '0 0 1rem' }}>Your last edit request was declined.</p>}
+        {error ? <p className="error small">{error}</p> : null}
+        <ApplicationProfile app={app} studentId={studentId} db={db} />
+
+        {requesting && (
+          <div className="modal-backdrop" onClick={() => !busy && setRequesting(false)}>
+            <div className="modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ marginTop: 0 }}>Request Edit</h3>
+              <label style={{ display: 'block' }}>
+                <span className="small" style={{ fontWeight: 600 }}>What needs updating? (optional)</span>
+                <textarea rows={3} value={requestNote} onChange={(e) => setRequestNote(e.target.value)} autoFocus />
+              </label>
+              {error ? <p className="error small">{error}</p> : null}
+              <div className="row" style={{ gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+                <button type="button" className="btn secondary" onClick={() => setRequesting(false)} disabled={busy}>Cancel</button>
+                <button type="button" className="btn primary" onClick={() => void sendEditRequest()} disabled={busy}>{busy ? 'Sending…' : 'Send request'}</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   const declarationFor = [!app.hasStudentId && 'an ID card', !app.hasBirthCertificate && 'a birth certificate'].filter(Boolean).join(' or ')
   const decl = app.declaration ?? { parentName: '', relation: '', agreed: false, signedOn: todayLocal() }
 
@@ -203,6 +272,16 @@ export function StudentApplicationForm({ studentId, defaultName, mode, reviewerI
           <span className="small" style={{ color: 'var(--danger)' }}>Office note: {app.reviewNote}</span>
         )}
       </div>
+      {mode === 'staff' && app.editRequest?.status === 'pending' && (
+        <div className="app-edit-request">
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <strong>✏️ Edit requested</strong>
+            {app.editRequest.note && <div className="small">{app.editRequest.note}</div>}
+          </div>
+          <button type="button" className="btn small primary" disabled={busy} onClick={() => void decideEdit(true)}>Approve edit</button>
+          <button type="button" className="btn small secondary" disabled={busy} onClick={() => void decideEdit(false)}>Decline</button>
+        </div>
+      )}
       {locked && (
         <p className="muted small" style={{ marginTop: 0 }}>
           {app.status === 'recruited'
@@ -409,11 +488,11 @@ export function StudentApplicationForm({ studentId, defaultName, mode, reviewerI
       {(mode === 'student' || mode === 'public') && !locked && (
         <div className="row" style={{ gap: '0.6rem', marginTop: '1rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn primary" disabled={busy || uploading !== null} onClick={submit}>
-            {busy ? 'Saving…' : app.status === 'submitted' ? 'Update submission' : 'Submit application'}
+            {busy ? 'Saving…' : editUnlocked ? 'Submit changes' : app.status === 'submitted' ? 'Update submission' : 'Submit application'}
           </button>
-          <button type="button" className="btn secondary" disabled={busy || uploading !== null} onClick={() => void persist(app, keepStatus === 'submitted' ? 'submitted' : keepStatus, 'Saved.')}>
+          {!editUnlocked && <button type="button" className="btn secondary" disabled={busy || uploading !== null} onClick={() => void persist(app, keepStatus === 'submitted' ? 'submitted' : keepStatus, 'Saved.')}>
             Save draft
-          </button>
+          </button>}
         </div>
       )}
 
@@ -439,6 +518,82 @@ export function StudentApplicationForm({ studentId, defaultName, mode, reviewerI
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+const PRIOR_SCHOOLING: Record<string, string> = { formal: 'A formal school', homeschool: 'Homeschooled already', first_time: 'First time in any schooling' }
+
+/** Read-only view of a submitted application — plain labels and values, no inputs. */
+function ApplicationProfile({ app, studentId, db }: { app: StudentApplication; studentId: string; db: Firestore }) {
+  const noop = () => {}
+  const file = (kind: ApplicationFileKind) => (
+    <FileSlot kind={kind} app={app} studentId={studentId} db={db} uploading={null} disabled onPick={noop} onRemove={noop} />
+  )
+  const idLine = (type: string, num: string, received: boolean) => [type, num].filter(Boolean).join(' · ') + (received ? ' (hard copy received)' : '')
+  return (
+    <>
+      <Section title="Student details">
+        <dl className="app-dl">
+          <Item label="Full name" value={app.fullName} />
+          <Item label="Date of birth" value={app.dateOfBirth} />
+          <Item label="Gender" value={app.gender} />
+          <Item label="Blood group" value={app.bloodGroup} />
+          <Item label="Student's phone" value={app.phone} />
+          <Item label="Previous school" value={app.schoolName} />
+          <Item label="Class / grade" value={app.grade} />
+          <Item label="Previously schooled at" value={PRIOR_SCHOOLING[app.priorSchooling] ?? ''} />
+          {app.priorSchooling === 'formal' && <Item label="Board / curriculum" value={app.priorCurriculum} />}
+          <Item label="Home address" value={app.address} wide />
+        </dl>
+      </Section>
+      <Section title="Parents & emergency contact">
+        <dl className="app-dl">
+          <Item label="Single parent" value={app.isSingleParent ? 'Yes' : 'No'} />
+          <Item label="Father's name" value={app.fatherName} />
+          <Item label="Father's phone" value={app.fatherPhone} />
+          <Item label="Father's occupation" value={app.fatherOccupation} />
+          <Item label="Mother's name" value={app.motherName} />
+          <Item label="Mother's phone" value={app.motherPhone} />
+          <Item label="Mother's occupation" value={app.motherOccupation} />
+          <Item label="Parent's email" value={app.parentEmail} />
+          <Item label="Emergency contact" value={[app.emergencyName, app.emergencyRelation && `(${app.emergencyRelation})`].filter(Boolean).join(' ')} />
+          <Item label="Emergency phone" value={app.emergencyPhone} />
+          <Item label="Allergies / medical notes" value={app.medicalNotes} wide />
+          <Item label="Homeschooling acknowledgement" value={app.homeschoolAcknowledged ? `Signed${app.homeschoolAcknowledgedOn ? ` ${app.homeschoolAcknowledgedOn}` : ''}` : 'Not signed'} wide />
+        </dl>
+      </Section>
+      <Section title="Photo & documents">
+        {file('photo')}
+        <dl className="app-dl">
+          <Item label="Student ID card" value={app.hasStudentId ? idLine(app.studentIdType, app.studentIdNumber, app.studentIdReceived) || 'Yes' : 'None'} />
+          <Item label="Birth certificate" value={app.hasBirthCertificate ? 'Yes' : 'None'} />
+          <Item label={app.isSingleParent ? "Parent's ID card" : "Father's ID card"} value={idLine(app.fatherIdType, app.fatherIdNumber, app.fatherIdReceived)} />
+          {!app.isSingleParent && <Item label="Mother's ID card" value={idLine(app.motherIdType, app.motherIdNumber, app.motherIdReceived)} />}
+        </dl>
+        {app.hasStudentId && !app.studentIdReceived && app.files.student_id && file('student_id')}
+        {app.hasBirthCertificate && app.files.birth_certificate && file('birth_certificate')}
+        {app.files.father_id && !app.fatherIdReceived && file('father_id')}
+        {!app.isSingleParent && app.files.mother_id && !app.motherIdReceived && file('mother_id')}
+        {needsParentDeclaration(app) && (
+          <>
+            <dl className="app-dl">
+              <Item label="Parent's ID" value={[app.parentIdName, app.parentIdType].filter(Boolean).join(' · ')} />
+              <Item label="Declaration" value={app.declaration?.agreed ? `Signed by ${app.declaration.parentName}${app.declaration.signedOn ? ` on ${app.declaration.signedOn}` : ''}` : 'Not signed'} />
+            </dl>
+            {app.files.parent_id && file('parent_id')}
+          </>
+        )}
+      </Section>
+    </>
+  )
+}
+
+function Item({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+  return (
+    <div className={`app-dl-item${wide ? ' wide' : ''}`}>
+      <dt>{label}</dt>
+      <dd>{value.trim() || '—'}</dd>
     </div>
   )
 }

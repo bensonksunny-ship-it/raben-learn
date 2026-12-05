@@ -245,6 +245,10 @@ export interface DailyPlanItem {
   done: boolean
   startedAt?: string | null
   completedAt?: string | null
+  /** Day Planner: which part of the day this task sits in (older items have none). */
+  slot?: 'morning' | 'afternoon' | 'evening'
+  /** Day Planner: the emoji badge picked for the task. */
+  icon?: string
 }
 
 export interface DailyPlan {

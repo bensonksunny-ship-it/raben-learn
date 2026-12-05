@@ -49,6 +49,7 @@ export function StudentsPage() {
   const [cardNote, setCardNote] = useState('')
   const [applicationStudentId, setApplicationStudentId] = useState<string | null>(null)
   const [appStatuses, setAppStatuses] = useState<Record<string, ApplicationStatus>>({})
+  const [editRequested, setEditRequested] = useState<Set<string>>(new Set())
   const [generatingQr, setGeneratingQr] = useState(false)
   const [selectedCourseForSyllabus, setSelectedCourseForSyllabus] = useState<string | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -78,8 +79,13 @@ export function StudentsPage() {
       applicantsSnap?.forEach((d) => applicantList.push(normalizeApplication(d.id, d.data())))
       setApplicants(applicantList.filter((a) => a.status !== 'recruited').sort((a, b) => a.fullName.localeCompare(b.fullName)))
       const statuses: Record<string, ApplicationStatus> = {}
-      appsSnap?.forEach((d) => { statuses[d.id] = (d.data().status as ApplicationStatus | undefined) ?? 'draft' })
+      const pendingEdits = new Set<string>()
+      appsSnap?.forEach((d) => {
+        statuses[d.id] = (d.data().status as ApplicationStatus | undefined) ?? 'draft'
+        if ((d.data().editRequest as { status?: string } | undefined)?.status === 'pending') pendingEdits.add(d.id)
+      })
       setAppStatuses(statuses)
+      setEditRequested(pendingEdits)
       const list: UserProfile[] = []
       usersSnap.forEach((d) => {
         const profile = mapUserDoc(d)
@@ -501,6 +507,7 @@ export function StudentsPage() {
               </div>
               <div className="user-card-badges">
                 <ApplicationStatusTag status={appStatuses[s.id] ?? null} />
+                {editRequested.has(s.id) && <span className="tag app-pending-tag">✏️ Edit requested</span>}
                 {s.isTopTier && (
                   <span className="tag" style={{ background: '#ede9fe', borderColor: '#ddd6fe', color: '#5b21b6' }}>⭐ Top Tier</span>
                 )}
@@ -698,6 +705,7 @@ export function StudentsPage() {
                 mode="staff"
                 reviewerId={profile?.id}
                 onSaved={(status) => setAppStatuses((prev) => ({ ...prev, [st.id]: status }))}
+                onEditRequestDecided={() => setEditRequested((prev) => { const next = new Set(prev); next.delete(st.id); return next })}
               />
             </div>
           </div>

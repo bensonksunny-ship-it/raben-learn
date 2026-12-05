@@ -37,6 +37,15 @@ interface EditorProps {
 }
 
 const LETTERS = ['A', 'B', 'C', 'D']
+
+/** Saved questions → the paste-box text format (one blank line between questions). */
+function toPasteText(qs: ExamQuestionItem[]): string {
+  return qs.map((q) => {
+    const opts = q.options ?? []
+    const key = LETTERS[opts.indexOf(q.correctAnswer ?? '')] ?? ''
+    return [q.text.replace(/\s*\n\s*/g, ' '), ...opts.map((o, k) => `${LETTERS[k] ?? k + 1}) ${o}`), ...(key ? [`Answer: ${key}`] : [])].join('\n')
+  }).join('\n\n')
+}
 const newId = () => crypto.randomUUID()
 
 function fmtSize(n: number) {
@@ -62,7 +71,8 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
   const [marks, setMarks] = useState(paper?.sections[0]?.marksPerQuestion ?? 1)
   const [duration, setDuration] = useState(paper?.durationMinutes || 10)
   const [questions, setQuestions] = useState<ExamQuestionItem[]>(paper?.questions ?? [])
-  const [pasteText, setPasteText] = useState('')
+  const [pasteText, setPasteText] = useState(() => (isMcq ? toPasteText(paper?.questions ?? []) : ''))
+  const [showPreview, setShowPreview] = useState(false)
   // Printed paper
   const [instructions, setInstructions] = useState(paper?.sections[0]?.caption ?? '')
   const [writtenText, setWrittenText] = useState((paper && !isMcq ? paper.questions.map((q) => q.text) : []).join('\n\n'))
@@ -75,18 +85,17 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
 
   const parsed = useMemo(() => (pasteText.trim() ? parseMcqPaste(pasteText) : []), [pasteText])
   const parsedOk = parsed.filter((p) => !p.error)
+  const [editBlock, setEditBlock] = useState<number | null>(null)
+  /** The paste box as question blocks (same split as the parser). */
+  const pasteBlocks = useMemo(() => pasteText.split(/\n\s*\n+/).map((b) => b.trim()).filter(Boolean), [pasteText])
+  function setBlock(i: number, text: string | null) {
+    const next = [...pasteBlocks]
+    if (text === null) next.splice(i, 1); else next[i] = text
+    setPasteText(next.join('\n\n'))
+  }
   const writtenParsed = useMemo(() => parseWrittenPaste(writtenText), [writtenText])
   const multiSection = sections.length > 1
   const [firstSectionId] = useState(() => sections[0]?.id ?? newId())
-
-  function addParsed(replace = false) {
-    const sectionId = sections[0]?.id ?? '__new__'
-    const fresh = parsedOk.map((p) => ({ id: newId(), sectionId, text: p.text, options: p.options, correctAnswer: p.correctAnswer }))
-    setQuestions((qs) => (replace ? fresh : [...qs, ...fresh]))
-    const bad = parsed.filter((p) => p.error)
-    setPasteText(bad.length > 0 ? pasteText.split(/\n\s*\n+/).map((b) => b.trim()).filter(Boolean).filter((_, i) => parsed[i]?.error).join('\n\n') : '')
-    setNotice(`${parsedOk.length} question${parsedOk.length === 1 ? '' : 's'} ${replace ? 'replaced the old ones' : 'added'}${bad.length ? ` · ${bad.length} left to fix` : ''}`)
-  }
 
   async function readQuestionFile(file: File) {
     setError(''); setNotice('')
@@ -94,19 +103,6 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
       const text = await file.text()
       setPasteText(/\.csv$/i.test(file.name) ? csvToMcqPaste(text) : text)
     } catch { setError('Could not read that file') }
-  }
-
-  function updateQ(id: string, patch: Partial<ExamQuestionItem>) {
-    setQuestions((qs) => qs.map((q) => (q.id === id ? { ...q, ...patch } : q)))
-  }
-  function updateOpt(id: string, idx: number, value: string) {
-    setQuestions((qs) => qs.map((q) => {
-      if (q.id !== id) return q
-      const options = [...(q.options ?? ['', '', '', ''])]
-      const wasCorrect = q.correctAnswer === options[idx]
-      options[idx] = value
-      return { ...q, options, correctAnswer: wasCorrect ? value : q.correctAnswer }
-    }))
   }
 
   function pickFile(file: File | undefined) {
@@ -143,7 +139,8 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
     setWrittenText((!isMcq ? paper.questions.map((q) => q.text) : []).join('\n\n'))
     setAttachment(paper.attachment ?? null)
     setPendingFile(null)
-    setPasteText('')
+    setPasteText(isMcq ? toPasteText(paper.questions) : '')
+    setShowPreview(false)
     setError(''); setNotice('')
     setEditing(false)
   }
@@ -167,8 +164,12 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
     setError('')
     const t = title.trim()
     if (!t) { setError('Give the paper a title'); return }
+    if (isMcq) {
+      const badAt = parsed.findIndex((p) => p.error)
+      if (badAt >= 0) { setError(`Question ${badAt + 1}: ${parsed[badAt]!.error}`); return }
+    }
     const finalQuestions: ExamQuestionItem[] = isMcq
-      ? questions
+      ? parsed.map((p, i) => ({ id: paper?.questions[i]?.id ?? newId(), sectionId: paper?.questions[i]?.sectionId ?? sections[0]?.id ?? '__new__', text: p.text, options: p.options, correctAnswer: p.correctAnswer }))
       : writtenParsed.map((text, i) => ({ id: paper?.questions[i]?.id ?? newId(), sectionId: '__new__', text }))
     if (isMcq) {
       if (finalQuestions.length === 0) { setError('Add at least one question'); return }
@@ -215,6 +216,8 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
       const saved = { ...rest, id } as Exam
       onSaved(saved)
       setQuestions(saved.questions)
+      if (isMcq) setPasteText(toPasteText(saved.questions))
+      setShowPreview(false)
       setPendingFile(null)
       setAttachment(saved.attachment ?? null)
       setEditing(false)
@@ -276,17 +279,15 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
         {paper?.id && <button type="button" className="btn small ghost eu-danger" onClick={() => void deleteSet()} disabled={saving}>🗑 Delete Paper Set</button>}
       </div>
 
-      <div className="eu-settings">
+      <div className="eu-settings eu-card">
         <label className="eu-field grow">
           <span>Title</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
-        {!multiSection && (
-          <label className="eu-field">
-            <span>Marks / question</span>
-            <input type="number" min={0} value={marks} onChange={(e) => setMarks(Number(e.target.value))} />
-          </label>
-        )}
+        <div className="eu-field eu-total">
+          <span>Total questions</span>
+          <strong>{isMcq ? questions.length + parsedOk.length : writtenParsed.length}</strong>
+        </div>
         {isMcq && (
           <label className="eu-field">
             <span>Minutes</span>
@@ -297,72 +298,50 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
 
       {isMcq ? (
         <>
-          {questions.length > 0 && (
-            <div className="eu-manual">
-              {questions.map((q, i) => (
-                <div key={q.id} className="eu-mq">
-                  <div className="eu-mq-head">
-                    <strong>Q{i + 1}</strong>
-                    <button type="button" className="btn small ghost eu-danger" onClick={() => { if (window.confirm(`Delete question ${i + 1}? The rest will be renumbered.`)) setQuestions((qs) => qs.filter((x) => x.id !== q.id)) }} aria-label={`Delete question ${i + 1}`}>🗑 Delete</button>
-                  </div>
-                  <textarea rows={2} value={q.text} onChange={(e) => updateQ(q.id, { text: e.target.value })} placeholder="Question" />
-                  <div className="eu-mq-opts">
-                    {(q.options ?? ['', '', '', '']).map((o, k) => (
-                      <label key={k} className={`eu-mq-opt${q.correctAnswer && q.correctAnswer === o ? ' right' : ''}`}>
-                        <input type="radio" name={`correct-${q.id}`} checked={!!o && q.correctAnswer === o} onChange={() => updateQ(q.id, { correctAnswer: o })} aria-label={`Option ${LETTERS[k]} is correct`} />
-                        <span className="qz-badge">{LETTERS[k]}</span>
-                        <input value={o} onChange={(e) => updateOpt(q.id, k, e.target.value)} placeholder={`Option ${LETTERS[k]}`} />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="eu-add-row">
-            <button type="button" className="btn small secondary" onClick={() => setQuestions((qs) => [...qs, { id: newId(), sectionId: sections[0]?.id ?? '__new__', text: '', options: ['', '', '', ''], correctAnswer: '' }])}>+ Add question</button>
-            <label className="btn small secondary eu-import">
-              📥 Import
+          <div className="eu-tools">
+            <label className="btn small secondary eu-import eu-icon-only" title="Import questions" aria-label="Import questions">
+              <IconImport />
               <input type="file" accept=".txt,.csv,text/plain,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) void readQuestionFile(f); e.target.value = '' }} />
             </label>
+            <button type="button" className={`btn small ${showPreview ? 'primary' : 'secondary'}`} aria-pressed={showPreview} onClick={() => { setShowPreview((v) => !v); setEditBlock(null) }}>Preview</button>
           </div>
-
-          <div className="eu-split">
-            <textarea
-              className="eu-textarea"
-              value={pasteText}
-              onChange={(e) => { setPasteText(e.target.value); setNotice('') }}
-              placeholder={'Paste questions here\n\nWhat is 2 + 3?\nA) 4\nB) 5\nC) 6\nD) 7\nAnswer: B'}
-              spellCheck={false}
-            />
-            <div className="eu-preview">
-              {parsed.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Preview</p> : parsed.map((p, i) => (
+          {showPreview ? (
+            <div className="eu-preview eu-live eu-preview-full">
+              {parsed.length === 0 ? (
+                <div className="eu-empty">No questions yet</div>
+              ) : parsed.map((p, i) => (
                 <div key={i} className={`eu-pq${p.error ? ' bad' : ''}`}>
-                  <div className="eu-pq-text"><strong>{i + 1}.</strong> {p.text || <em className="muted">No question text</em>}</div>
-                  <div className="eu-pq-opts">
-                    {p.options.map((o, k) => (
-                      <span key={k} className={o === p.correctAnswer ? 'right' : ''}>{LETTERS[k] ?? k + 1}. {o}{o === p.correctAnswer ? ' ✓' : ''}</span>
-                    ))}
+                  <div className="eu-pq-head">
+                    <span className="eu-pq-num">{questions.length + i + 1}</span>
+                    <div className="eu-pq-text">{p.text || <em className="muted">No question text</em>}</div>
+                    <div className="eu-pq-actions">
+                      <button type="button" className="eu-icon" onClick={() => setEditBlock(editBlock === i ? null : i)} aria-label={`Edit question ${questions.length + i + 1}`} title="Edit"><IconEdit /></button>
+                      <button type="button" className="eu-icon danger" onClick={() => { if (window.confirm(`Delete question ${i + 1}?`)) { setBlock(i, null); setEditBlock(null) } }} aria-label={`Delete question ${questions.length + i + 1}`} title="Delete"><IconTrash /></button>
+                    </div>
                   </div>
+                  {editBlock === i ? (
+                    <textarea className="eu-pq-edit" rows={6} value={pasteBlocks[i] ?? ''} onChange={(e) => setBlock(i, e.target.value)} spellCheck={false} autoFocus
+                      onBlur={() => setEditBlock(null)} />
+                  ) : (
+                    <div className="eu-pq-opts">
+                      {p.options.map((o, k) => (
+                        <span key={k} className={o === p.correctAnswer ? 'right' : ''}><b>{LETTERS[k] ?? k + 1}</b>{o}</span>
+                      ))}
+                    </div>
+                  )}
                   {p.error && <div className="eu-pq-err">⚠ {p.error}</div>}
                 </div>
               ))}
             </div>
-            {parsed.length > 0 && (
-              <div className="eu-row">
-                <span className="muted small">{`${parsedOk.length} ready${parsed.length - parsedOk.length ? ` · ${parsed.length - parsedOk.length} need fixing` : ''}`}</span>
-                <div className="row" style={{ gap: '0.4rem' }}>
-                  {questions.length > 0 && (
-                    <button type="button" className="btn small secondary" disabled={parsedOk.length === 0}
-                      onClick={() => { if (window.confirm(`Replace the ${questions.length} question${questions.length === 1 ? '' : 's'} with these ${parsedOk.length}?`)) addParsed(true) }}>
-                      Replace all
-                    </button>
-                  )}
-                  <button type="button" className="btn small primary" disabled={parsedOk.length === 0} onClick={() => addParsed()}>+ Add {parsedOk.length || ''} question{parsedOk.length === 1 ? '' : 's'}</button>
-                </div>
-              </div>
-            )}
-          </div>
+          ) : (
+            <textarea
+              className="eu-textarea eu-textarea-full"
+              value={pasteText}
+              onChange={(e) => { setPasteText(e.target.value); setNotice(''); setEditBlock(null) }}
+              placeholder="Paste or type questions here..."
+              spellCheck={false}
+            />
+          )}
         </>
       ) : (
         <>
@@ -379,8 +358,8 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
               </div>
             )}
             <div className="eu-add-row">
-              <label className="btn small secondary eu-import">
-                📥 Import
+              <label className="btn small secondary eu-import eu-icon-btn">
+                <IconImport />Import
                 <input type="file" accept={PAPER_FILE_ACCEPT} onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
               </label>
             </div>
@@ -388,11 +367,11 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
           <div className="eu-split">
             <div className="eu-col">
               <textarea className="eu-textarea short" value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Instructions (optional)" />
-              <textarea className="eu-textarea" value={writtenText} onChange={(e) => setWrittenText(e.target.value)} placeholder={'Write a short note on…\n\nExplain why…'} />
+              <textarea className="eu-textarea" value={writtenText} onChange={(e) => setWrittenText(e.target.value)} placeholder="Paste or type questions here..." />
             </div>
-            <div className="eu-preview qp-sheet">
+            <div className="eu-preview eu-live">
               {instructions.trim() && <div className="qp-section-caption" style={{ margin: '0 0 0.8rem' }}>{instructions}</div>}
-              {writtenParsed.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Preview</p> : writtenParsed.map((q, i) => (
+              {writtenParsed.length === 0 ? <div className="eu-empty">Parsed questions will appear here as you paste or add them</div> : writtenParsed.map((q, i) => (
                 <div key={i} className="qp-q"><span className="qp-q-num">{i + 1}.</span><div className="qp-q-body"><div className="qp-q-text">{q}</div></div><span className="qp-marks">[{marks}]</span></div>
               ))}
             </div>
@@ -402,7 +381,7 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
 
       <div className="eu-footer">
         <span className="eu-count">
-          {isMcq ? `${questions.length} question${questions.length === 1 ? '' : 's'}` : `${writtenParsed.length} question${writtenParsed.length === 1 ? '' : 's'}${attachment || pendingFile ? ' · file attached' : ''}`}
+          {isMcq ? `${parsed.length} question${parsed.length === 1 ? '' : 's'}${parsed.length - parsedOk.length ? ` · ${parsed.length - parsedOk.length} need fixing` : ''}` : `${writtenParsed.length} question${writtenParsed.length === 1 ? '' : 's'}${attachment || pendingFile ? ' · file attached' : ''}`}
         </span>
         {notice && <span className="eu-notice">✓ {notice}</span>}
         {error && <span className="error small">{error}</span>}
@@ -516,3 +495,8 @@ function ReadOnlyView({ paper }: { paper: Exam | null }) {
     </div>
   )
 }
+
+const svg = { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
+function IconImport() { return <svg {...svg}><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg> }
+function IconEdit() { return <svg {...svg}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg> }
+function IconTrash() { return <svg {...svg}><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg> }

@@ -13,7 +13,7 @@ import { autoAssignMissing, courseIdsOnSchedule, loadAllPlaceAssignments, loadSt
 import {
   todayStr, addDays, mondayOf, loadEffectiveWeekSchedule,
   createDefaultTimetable, normalizeTimetable, createDefaultElectives, normalizeElectives,
-  EXTENDED_GRID_START_MIN, EXTENDED_GRID_END_MIN, minutesToTimeStr,
+  EXTENDED_GRID_START_MIN, EXTENDED_GRID_END_MIN,
 } from '../../components/manager/schedulerShared'
 import type { ActivityType, ClassTimetable, Course, DailyPlan, DailyPlanItem, ElectiveSchedule, StudyPlace, Weekday } from '../../types'
 
@@ -112,6 +112,17 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
     return () => { cancelled = true }
   }, [uid, placeData, profileCourseIds, hasOverride, timetable, electives, timetableOverride, electiveOverride])
 
+  // One place per student: the one the manager (or the auto-assigner) gave
+  // them most often — shown read-only, and on every subject card alike.
+  const assignedPlace = (() => {
+    const counts = new Map<string, number>()
+    for (const name of Object.values(studyPlaceByCourseId)) counts.set(name, (counts.get(name) ?? 0) + 1)
+    let best: string | null = null
+    for (const [name, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = name
+    return best
+  })()
+  const placeOnCards = assignedPlace ? Object.fromEntries(Object.keys(studyPlaceByCourseId).map((id) => [id, assignedPlace])) : {}
+
   useEffect(() => {
     void (async () => {
       try {
@@ -207,24 +218,6 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
     }
   }
 
-  // A Top Tier student's own window extension — always forks straight into the
-  // override (unlike saveTimetable/saveElectives above, which only fork once
-  // `hasOverride` is already true): widening hours is a personal customization,
-  // never something that should land in the shared master doc everyone else sees.
-  async function saveWindow(patch: Partial<Pick<ClassTimetable, 'windowStart' | 'windowEnd'>>) {
-    if (!uid) return
-    setSaving(true); setError('')
-    const next = { ...effectiveTimetable, ...patch }
-    setTimetableOverride(next); setHasOverride(true)
-    try {
-      await setDoc(doc(db, 'student_timetables', uid), next)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save the timetable window')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   if (loading || !timetable || !electives) return <p className="muted">Loading…</p>
 
   const effectiveTimetable = hasOverride ? (timetableOverride ?? timetable) : timetable
@@ -242,40 +235,16 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
       </div>
 
       {isTopTier && (
-        <div className="panel" style={{ marginBottom: '1rem' }}>
-          <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <span className="tag" style={{ background: '#ede9fe', borderColor: '#ddd6fe', color: '#5b21b6' }}>⭐ Top Tier</span>
-            <label className="muted small" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              Start
-              <input
-                type="time" className="date-picker"
-                min={minutesToTimeStr(EXTENDED_GRID_START_MIN)} max={minutesToTimeStr(EXTENDED_GRID_END_MIN)}
-                value={effectiveTimetable.windowStart} onChange={(e) => void saveWindow({ windowStart: e.target.value })}
-              />
-            </label>
-            <label className="muted small" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              End
-              <input
-                type="time" className="date-picker"
-                min={minutesToTimeStr(EXTENDED_GRID_START_MIN)} max={minutesToTimeStr(EXTENDED_GRID_END_MIN)}
-                value={effectiveTimetable.windowEnd} onChange={(e) => void saveWindow({ windowEnd: e.target.value })}
-              />
-            </label>
-            <span className="muted small">Extra hours beyond the regular school day — add them here, then book them below.</span>
-          </div>
-        </div>
+        <span title="Top Tier" aria-label="Top Tier" style={{ display: 'inline-block', marginBottom: '1rem', marginRight: '0.5rem', fontSize: '1.3rem', lineHeight: 1 }}>⭐</span>
       )}
 
-      {Object.keys(studyPlaceByCourseId).length > 0 && (
-        <div className="panel" style={{ marginBottom: '1rem' }}>
-          <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <strong style={{ fontSize: '0.88rem' }}>📍 Study places</strong>
-            {Object.entries(studyPlaceByCourseId).map(([courseId, place]) => (
-              <span key={courseId} className="tag">
-                {syllabusCourses.find((c) => c.id === courseId)?.title ?? 'Subject'} — {place}
-              </span>
-            ))}
-          </div>
+      {assignedPlace && (
+        <div className="assigned-place" aria-label={`Assigned place: ${assignedPlace}`}>
+          <span className="assigned-place-icon" aria-hidden>📍</span>
+          <span className="assigned-place-text">
+            <span className="assigned-place-label">Assigned Place</span>
+            <strong className="assigned-place-name">{assignedPlace}</strong>
+          </span>
         </div>
       )}
 
@@ -288,6 +257,7 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
           timetable={effectiveTimetable}
           electives={effectiveElectives}
           editingAllowed
+          canEditSchoolPeriods={false}
           saving={saving}
           onSaveTimetable={saveTimetable}
           onSaveElectives={saveElectives}
@@ -299,7 +269,7 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
           examSchedules={examSchedules}
           gridStartMin={isTopTier ? EXTENDED_GRID_START_MIN : undefined}
           gridEndMin={isTopTier ? EXTENDED_GRID_END_MIN : undefined}
-          studyPlaceByCourseId={studyPlaceByCourseId}
+          studyPlaceByCourseId={placeOnCards}
         />
       )}
     </div>

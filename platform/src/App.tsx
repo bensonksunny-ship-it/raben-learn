@@ -28,9 +28,6 @@ const ExamListPage = lazy(() =>
 const ExamSchedulePage = lazy(() =>
   import('./pages/ExamSchedulePage').then((m) => ({ default: m.ExamSchedulePage })),
 )
-const StudentApplicationPage = lazy(() =>
-  import('./pages/student/StudentApplicationPage').then((m) => ({ default: m.StudentApplicationPage })),
-)
 const StudentsPage = lazy(() =>
   import('./pages/admin/StudentsPage').then((m) => ({ default: m.StudentsPage })),
 )
@@ -263,7 +260,7 @@ export default function App() {
             <Route index element={<StudentDashboard />} />
             <Route path="planner" element={<StudentDailyPlanner />} />
             <Route path="history" element={<StudentHistory />} />
-            <Route path="application" element={<Suspense fallback={<AdminRouteFallback />}><StudentApplicationPage /></Suspense>} />
+            <Route path="application" element={<Navigate to="/profile" replace />} />
           </Route>
           <Route
             path="exam-schedule"

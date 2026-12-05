@@ -32,6 +32,8 @@ export interface ParsedMcq {
 }
 
 const OPTION_LINE = /^[A-Da-d][.)]\s*(.*)$/
+/** "Answer: B", "Ans - c", "Key: D" — an answer-key line instead of a trailing *. */
+const ANSWER_LINE = /^(?:ans(?:wer)?|key|correct)\s*[:.\-)]?\s*\(?([A-Da-d])\)?\s*$/i
 
 /** Parses bulk-pasted MCQ blocks (separated by blank lines). Within a block,
  *  any lines before the first "A) …" style option line are joined as the
@@ -44,7 +46,10 @@ export function parseMcqPaste(raw: string): ParsedMcq[] {
     const textLines: string[] = []
     const options: string[] = []
     let correctAnswer = ''
+    let keyLetter = ''
     for (const line of lines) {
+      const k = ANSWER_LINE.exec(line)
+      if (k) { keyLetter = k[1]!.toUpperCase(); continue }
       const m = OPTION_LINE.exec(line)
       if (!m) { if (options.length === 0) textLines.push(line); continue }
       let opt = m[1]!.trim()
@@ -54,11 +59,12 @@ export function parseMcqPaste(raw: string): ParsedMcq[] {
       }
       options.push(opt)
     }
+    if (!correctAnswer && keyLetter) correctAnswer = options['ABCD'.indexOf(keyLetter)] ?? ''
     const text = textLines.join(' ').trim()
     let error: string | undefined
     if (!text) error = 'Missing question text'
     else if (options.length !== 4) error = `Expected 4 options (A–D), found ${options.length}`
-    else if (!correctAnswer) error = 'No option marked correct (add * after it)'
+    else if (!correctAnswer) error = 'No correct option (add * after it, or an "Answer: B" line)'
     return { text, options, correctAnswer, error }
   })
 }

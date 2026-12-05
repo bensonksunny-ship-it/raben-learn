@@ -72,6 +72,7 @@ export default function AppShell() {
     // (/users) is the same one manager uses; see rbac.ts's `manageUsers`.
     ...(isFounder && !isAdmin && !isManager ? [
       { to: '/users', label: 'Users', icon: '👤' },
+      { to: '/exam-schedule/list', label: 'Exam List', icon: '📋' },
     ] : []),
     ...(isMentor ? [
       { to: '/mentor/syllabus', label: 'Syllabus', icon: '📚' },
@@ -81,6 +82,7 @@ export default function AppShell() {
     ...(isStudent ? [
       { to: '/student/planner', label: "Today's Plan", icon: '📅' },
       { to: '/student/history', label: 'History', icon: '🏆' },
+      { to: '/exam-pathway', label: 'Exam Pathway', icon: '🏡' },
       { to: '/exam', label: 'Exams', icon: '📝' },
       { to: '/student/application', label: 'My Application', icon: '📋' },
     ] : []),

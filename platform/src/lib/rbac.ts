@@ -9,13 +9,13 @@ import type { Role } from '../types'
 // `manageTimetable` now gates /schedule — the merged page that absorbed both the old
 // Timetable Planner (editable shared class schedule) and the old Student Diary
 // (read-only per-student log). Kept the original capability name to limit churn.
-export type Capability = 'adminArea' | 'mentorArea' | 'studentArea' | 'managerArea' | 'manageUsers' | 'manageStudents' | 'manageTimetable' | 'syllabusArea' | 'scheduleExams' | 'founderArea'
+export type Capability = 'adminArea' | 'mentorArea' | 'studentArea' | 'managerArea' | 'manageUsers' | 'manageStudents' | 'manageTimetable' | 'syllabusArea' | 'scheduleExams' | 'founderArea' | 'examList'
 
 const ROLE_CAPABILITIES: Record<Role, Capability[]> = {
   // Admin can also reach /schedule and /manager (no separate /admin/* routes for
   // either) — in practice admin is the only account most people have day to day,
   // so without this neither page would ever actually get looked at.
-  admin: ['adminArea', 'manageTimetable', 'managerArea', 'scheduleExams', 'founderArea'],
+  admin: ['adminArea', 'manageTimetable', 'managerArea', 'scheduleExams', 'founderArea', 'examList'],
   // `scheduleExams` — the Exam Schedule page (/exam-schedule): admin, manager,
   // teachers (mentors) and academic consultants can all book subject exams.
   mentor: ['mentorArea', 'scheduleExams'],
@@ -27,15 +27,16 @@ const ROLE_CAPABILITIES: Record<Role, Capability[]> = {
   // touching an existing admin account, which `UserManagement`/the Cloud
   // Functions/Firestore rules enforce server-side — this table only decides
   // which pages are reachable at all, not per-account restrictions.
-  manager: ['adminArea', 'managerArea', 'manageUsers', 'manageStudents', 'manageTimetable', 'syllabusArea', 'scheduleExams', 'founderArea'],
+  manager: ['adminArea', 'managerArea', 'manageUsers', 'manageStudents', 'manageTimetable', 'syllabusArea', 'scheduleExams', 'founderArea', 'examList'],
   // Academic Consultant — exactly one page, nothing else. `/syllabus` (App.tsx)
   // is the only route gated on `syllabusArea` for a FULL-edit visitor; manager
   // reaches the same route too, but SyllabusPage forces it read-only for them.
-  consultant: ['syllabusArea', 'scheduleExams'],
+  // `examList` — the Exam List (/exam-schedule/list): admin, manager, consultant and founder.
+  consultant: ['syllabusArea', 'scheduleExams', 'examList'],
   // Founder — the read-only Founder Overview (/founder), plus the Users page
   // (/users) so a founder can set/edit accounts and passwords directly, same
   // narrow (non-admin-account) access as manager. Admin reaches founderArea too.
-  founder: ['founderArea', 'manageUsers'],
+  founder: ['founderArea', 'manageUsers', 'examList'],
 }
 
 export function can(roles: Role[], cap: Capability): boolean {

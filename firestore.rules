@@ -88,6 +88,20 @@ service cloud.firestore {
       allow write: if canScheduleExams();
     }
 
+    // Staff opening one paper for one student ("{examId}_{studentId}") — the doc
+    // existing means open. The student may delete their own once they've sat it.
+    match /exam_access/{id} {
+      allow read: if isSignedIn();
+      allow create, update: if canScheduleExams();
+      allow delete: if canScheduleExams() || (isSignedIn() && resource.data.studentId == request.auth.uid);
+    }
+
+    // Marks staff enter for one student on one paper ("{studentId}_{examId}").
+    match /exam_marks/{id} {
+      allow read: if isSignedIn();
+      allow write: if canScheduleExams();
+    }
+
     // Both collections key their docs "{studentId}_{...}" — a student may only
     // write a doc whose id and `studentId` field are their own; admin/mentor
     // (review, approve, mark due) may write anyone's.

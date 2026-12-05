@@ -22,6 +22,9 @@ import { FounderDashboard } from './pages/founder/FounderDashboard'
 const UserManagement = lazy(() =>
   import('./pages/admin/UserManagement').then((m) => ({ default: m.UserManagement })),
 )
+const ExamListPage = lazy(() =>
+  import('./pages/ExamListPage').then((m) => ({ default: m.ExamListPage })),
+)
 const ExamSchedulePage = lazy(() =>
   import('./pages/ExamSchedulePage').then((m) => ({ default: m.ExamSchedulePage })),
 )
@@ -265,6 +268,14 @@ export default function App() {
           <Route
             path="exam-schedule"
             element={<RequireCapability cap="scheduleExams"><Suspense fallback={<AdminRouteFallback />}><ExamSchedulePage /></Suspense></RequireCapability>}
+          />
+          <Route
+            path="exam-schedule/list"
+            element={<RequireCapability cap="examList"><Suspense fallback={<AdminRouteFallback />}><ExamListPage /></Suspense></RequireCapability>}
+          />
+          <Route
+            path="exam-pathway"
+            element={<RequireCapability cap="studentArea"><Suspense fallback={<AdminRouteFallback />}><ExamSchedulePage mode="student" /></Suspense></RequireCapability>}
           />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="exam" element={<ExamPage />} />

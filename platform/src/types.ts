@@ -310,6 +310,14 @@ export interface ExamQuestionItem {
   correctAnswer?: string     // mcq only — must match one of options exactly
 }
 
+export interface ExamAttachment {
+  url: string
+  path: string
+  name: string
+  contentType: string
+  size: number
+}
+
 export interface Exam {
   id: string
   courseId: string
@@ -327,6 +335,8 @@ export interface Exam {
   totalMarks: number         // target entered up front, for the mismatch check
   durationMinutes: number    // mcq only
   isActive: boolean          // mcq only — students can see and start it
+  /** An uploaded printable paper (PDF / Word / image) — written papers can be just this. */
+  attachment?: ExamAttachment | null
   createdBy: string          // uid
   updatedAt?: unknown
 }

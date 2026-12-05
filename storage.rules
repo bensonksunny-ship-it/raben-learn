@@ -7,6 +7,12 @@ service firebase.storage {
     // notes document in Firestore (topic_notes/{topicId}) is what's gated to
     // those roles, so an uploaded-but-unreferenced image is harmless. Same
     // tradeoff this codebase already makes for exam question content.
+    // Uploaded printable exam papers (PDF / Word / image) — exam_papers/{courseId}/{fileName}.
+    // Same tradeoff as above: the exam doc in Firestore is what's write-gated.
+    match /exam_papers/{courseId}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.resource.size < 15 * 1024 * 1024;
+    }
     match /lesson_notes/{topicId}/{fileName} {
       allow read: if request.auth != null;
       allow write: if request.auth != null && request.resource.size < 8 * 1024 * 1024;

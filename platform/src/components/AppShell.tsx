@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link, NavLink, Navigate, Outlet } from 'react-router-dom'
+import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useClassFocusLock } from '../lib/classFocus'
 import { useAuth } from '../context/AuthContext'
 import { avatarClass } from '../lib/userUtils'
 import { AppIcon } from './AppIcon'
@@ -17,10 +18,17 @@ export default function AppShell() {
   // slide-out drawer (not a dropdown) standing in for the sidebar's
   // Manager/Preview rail links below md.
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const location = useLocation()
+  // A student-only account during class hours: the class view (on /student) is
+  // the whole app until they scan their ID card there — no launcher, no other pages.
+  const roles = profile?.roles ?? []
+  const studentOnly = roles.includes('student') && !roles.some((r) => r === 'admin' || r === 'manager' || r === 'mentor' || r === 'consultant' || r === 'founder')
+  const classLocked = useClassFocusLock(firebaseUser?.uid, studentOnly)
 
   if (loading) return <div style={{ minHeight: '100dvh', background: 'var(--bg)' }} />
   if (!firebaseUser) return <Navigate to="/login" replace />
   if (!profile) return <div style={{ minHeight: '100dvh', background: 'var(--bg)' }} />
+  if (classLocked && location.pathname !== '/student') return <Navigate to="/student" replace />
 
   const isAdmin = profile.roles.includes('admin')
   const isMentor = profile.roles.includes('mentor')
@@ -252,11 +260,14 @@ export default function AppShell() {
           always-visible sidebar above covers Home/Manager/Preview/Sign out. A
           second, always-visible nav bar duplicating the same links was redundant
           with it. */}
-      <button type="button" className="launcher-fab" aria-label="Open app launcher" onClick={() => setLauncherOpen(true)}>
-        🏠
-      </button>
-
-      <ModuleLauncher items={launcherItems} open={launcherOpen} onClose={() => setLauncherOpen(false)} />
+      {!classLocked && (
+        <>
+          <button type="button" className="launcher-fab" aria-label="Open app launcher" onClick={() => setLauncherOpen(true)}>
+            🏠
+          </button>
+          <ModuleLauncher items={launcherItems} open={launcherOpen} onClose={() => setLauncherOpen(false)} />
+        </>
+      )}
     </div>
   )
 }

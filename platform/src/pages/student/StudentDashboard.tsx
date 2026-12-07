@@ -5,13 +5,9 @@ import { collection, getDocs } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { mapCourseDoc } from '../../lib/courses'
-import type { ClassTimetable, Course, ElectiveSchedule, Weekday } from '../../types'
+import type { Course } from '../../types'
 import { OwlMascot } from '../../components/manager/OwlMascot'
 import { NavCard } from '../../components/manager/NavCard'
-import {
-  timeStrToMinutes, todayStr, weekKeyOf, loadEffectiveWeekSchedule,
-  createDefaultTimetable, createDefaultElectives,
-} from '../../components/manager/schedulerShared'
 // Statically imported, not lazy — App.tsx already bundles it eagerly for its own
 // /student/planner route, so a lazy() wrapper here would just be dead weight
 // (same JS, no later chunk fetch to defer).
@@ -20,7 +16,8 @@ import { StudentCourseView } from './StudentCourseView'
 import { loadApplication, type ApplicationStatus } from '../../lib/studentApplication'
 import { QrScanner } from '../../components/kiosk/QrScanner'
 import { parseScanQr } from '../../lib/kioskScan'
-import { hasClassLoginToday, recordClassScan } from '../../lib/classLogin'
+import { recordClassScan } from '../../lib/classLogin'
+import { relockHub, unlockHub, useHubUnlocked, useTodayClasses } from '../../lib/classFocus'
 
 // This one genuinely isn't loaded anywhere else yet, so lazy-loading it here keeps
 // its (PriorityScheduler-pulling) chunk out of the main bundle until opened.
@@ -68,24 +65,9 @@ function formatClock(hhmm: string): string {
   return m === 0 ? `${display} ${period}` : `${display}:${String(m).padStart(2, '0')} ${period}`
 }
 
-const JS_DAY_TO_WEEKDAY: (Weekday | null)[] = [null, 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 
-/** One class on today's timetable (a locked period or an elective). */
-interface TodayClass { title: string; startTime: string; mentorName: string | null; startMin: number; endMin: number }
 
-/** Today's classes in time order — empty on Sundays. */
-function todayClasses(timetable: ClassTimetable, electives: ElectiveSchedule): TodayClass[] {
-  const weekday = JS_DAY_TO_WEEKDAY[new Date().getDay()]
-  if (!weekday) return []
-  const at = (startTime: string, durationMinutes: number) => { const startMin = timeStrToMinutes(startTime) ?? 0; return { startMin, endMin: startMin + durationMinutes } }
-  return [
-    ...(timetable.days[weekday]?.periods ?? []).map((p) => ({ title: p.title, startTime: p.startTime, mentorName: null as string | null, ...at(p.startTime, p.durationMinutes) })),
-    ...(electives.days[weekday]?.sessions ?? []).map((x) => ({ title: x.title, startTime: x.startTime, mentorName: x.mentorName ?? null, ...at(x.startTime, x.durationMinutes) })),
-  ].sort((a, b) => a.startMin - b.startMin)
-}
-
-const minutesNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() }
 const clockOf = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 
 export function StudentDashboard() {
@@ -93,15 +75,8 @@ export function StudentDashboard() {
   const uid = firebaseUser?.uid
   const [courses, setCourses] = useState<Course[]>([])
 
-  const [today, setToday] = useState<TodayClass[]>([])
-  // Re-checked every 30s so class hours start and end on their own.
-  const [nowMin, setNowMin] = useState(minutesNow)
-  useEffect(() => {
-    const t = window.setInterval(() => setNowMin(minutesNow()), 30_000)
-    return () => window.clearInterval(t)
-  }, [])
-  // Class hours: from the first class's start to the last class's end today.
-  const inClassHours = today.length > 0 && nowMin >= today[0]!.startMin && nowMin < Math.max(...today.map((c) => c.endMin))
+  // Today's classes + class hours (first class start → last class end), shared with the app shell.
+  const { today, nowMin, inClassHours } = useTodayClasses()
 
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -174,17 +149,6 @@ export function StudentDashboard() {
     return () => { cancelled = true }
   }, [uid, courseIdsKey])
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const { timetable, electives } = await loadEffectiveWeekSchedule(db, weekKeyOf(todayStr()))
-        setToday(todayClasses(timetable, electives))
-      } catch (e) {
-        console.error('StudentDashboard schedule load failed', e)
-        setToday(todayClasses(createDefaultTimetable(), createDefaultElectives()))
-      }
-    })()
-  }, [])
 
 
   const firstName = profile?.name?.split(' ')[0] ?? 'there'
@@ -205,29 +169,25 @@ export function StudentDashboard() {
    * What the hub puts front and centre during class hours. Add more entries
    * here to feature them too — everything else on the hub is dimmed meanwhile.
    */
-  // Class login: during class hours the hub stays locked to the class items
-  // and the scanner until the student scans their own ID card.
-  const [classLoggedIn, setClassLoggedIn] = useState<boolean | null>(null)
+  // Class focus: during class hours the class view is the student's whole app.
+  // Scanning their own ID card records attendance (login / period / logout) and
+  // opens the hub for up to 5 minutes — 30 seconds without use locks it sooner.
+  const hubUnlocked = useHubUnlocked(uid)
   const [scanMsg, setScanMsg] = useState<{ tone: 'ok' | 'error' | 'busy'; text: string } | null>(null)
-  useEffect(() => {
-    if (!uid) return
-    let cancelled = false
-    void hasClassLoginToday(uid).then((v) => { if (!cancelled) setClassLoggedIn(v) }).catch(() => { if (!cancelled) setClassLoggedIn(false) })
-    return () => { cancelled = true }
-  }, [uid])
-  const scanLocked = inClassHours && classLoggedIn !== true
+  const scanLocked = inClassHours && !hubUnlocked
   function onScan(text: string): boolean {
     const card = parseScanQr(text)
     if (!card) { setScanMsg({ tone: 'error', text: "That isn't an ID card QR code." }); return false }
     if (card.studentId !== uid) { setScanMsg({ tone: 'error', text: 'That is not your ID card — scan your own card.' }); return false }
-    setScanMsg({ tone: 'busy', text: 'Logging you in…' })
+    setScanMsg({ tone: 'busy', text: 'Checking…' })
     void recordClassScan(card.studentId, card.qrToken)
       .then((res) => {
-        if (res.kind === 'no-school') { setScanMsg({ tone: 'error', text: 'No classes to log in to right now.' }); return }
-        setClassLoggedIn(true)
-        setScanMsg({ tone: 'ok', text: res.kind === 'recorded' && res.checkpoint.status === 'late' ? 'Logged in (late) ✓' : 'Logged in ✓' })
+        unlockHub(card.studentId)
+        setScanMsg(res.kind === 'recorded'
+          ? { tone: 'ok', text: res.checkpoint.kind === 'logout' ? 'Logged out ✓' : res.checkpoint.status === 'late' ? 'Logged in (late) ✓' : 'Logged in ✓' }
+          : null)
       })
-      .catch((e: unknown) => setScanMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not log you in' }))
+      .catch((e: unknown) => setScanMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not read your card' }))
     return true
   }
 
@@ -238,11 +198,10 @@ export function StudentDashboard() {
         <section className="panel class-scan">
           <div className="class-scan-icon" aria-hidden>🪪</div>
           <div className="class-scan-text">
-            <h2>Class login</h2>
-            <p>Scan your ID card to start class</p>
+            <h2>Scan your ID card</h2>
             {scanMsg && <p className={`class-scan-msg ${scanMsg.tone}`} role="status">{scanMsg.text}</p>}
           </div>
-          {classLoggedIn === null ? <span className="muted small">Checking…</span> : <QrScanner onDecode={onScan} />}
+          <QrScanner onDecode={onScan} />
         </section>
       ),
     }] : []),
@@ -254,31 +213,41 @@ export function StudentDashboard() {
             <span className="class-focus-live" aria-hidden />
             <h2>Class in session</h2>
             <button type="button" className="btn small secondary" onClick={() => openView('timetable')}>Full timetable</button>
+            {hubUnlocked && uid && <button type="button" className="btn small secondary" onClick={() => { setScanMsg(null); relockHub(uid) }}>🔒 Back to class</button>}
           </div>
           {(() => {
             const cur = today.find((c) => nowMin >= c.startMin && nowMin < c.endMin)
             const next = today.find((c) => c.startMin > nowMin)
             const pinned = cur ?? next
-            const rest = today.filter((c) => c !== pinned)
+            if (!pinned) return null
+            // A loop around the focused class: the rest of today's subjects sit on
+            // either side (wrapping around the day), small and faded.
+            const n = today.length
+            const at = today.indexOf(pinned)
+            const leftCount = Math.min(2, Math.floor((n - 1) / 2))
+            const rightCount = Math.min(2, Math.ceil((n - 1) / 2))
+            const side = (offset: number) => {
+              const c = today[(((at + offset) % n) + n) % n]!
+              const done = nowMin >= c.endMin
+              return (
+                <div key={offset} className={`class-reel-side d${Math.abs(offset)}${done ? ' done' : ''}`} aria-hidden={Math.abs(offset) > 1 || undefined}>
+                  <span className="class-reel-side-time">{formatClock(c.startTime)}</span>
+                  <span className="class-reel-side-title">{c.title}</span>
+                  {done && <span className="class-reel-side-check" aria-label="done">✓</span>}
+                </div>
+              )
+            }
             return (
-              <>
-                {pinned && (
-                  <div className={`class-focus-item${cur ? ' now' : ''}`}>
-                    <span className="class-focus-time">{formatClock(pinned.startTime)} – {formatClock(clockOf(pinned.endMin))}</span>
-                    <span className="class-focus-title">{pinned.title}{pinned.mentorName ? <span className="muted small"> · {pinned.mentorName}</span> : null}</span>
-                    {cur ? <LiveClassTimer startMin={cur.startMin} endMin={cur.endMin} /> : <span className="class-focus-tag">Next · in {pinned.startMin - nowMin} min</span>}
-                  </div>
-                )}
-                {rest.length > 0 && (
-                  <div className="class-strip" aria-label="Today's other classes">
-                    {rest.map((c, k) => (
-                      <span key={k} className={`class-strip-chip c${k % 6}${nowMin >= c.endMin ? ' done' : ''}`}>
-                        <b>{formatClock(c.startTime)}</b>{c.title}{nowMin >= c.endMin && <span className="class-strip-check" aria-label="done">✓</span>}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </>
+              <div className="class-reel" aria-label="Today's classes">
+                {Array.from({ length: leftCount }, (_, k) => side(-(leftCount - k)))}
+                <div key={`c${at}`} className={`class-reel-center${cur ? ' now' : ''}`}>
+                  <span className="class-focus-time">{formatClock(pinned.startTime)} – {formatClock(clockOf(pinned.endMin))}</span>
+                  <span className="class-reel-title">{pinned.title}</span>
+                  {pinned.mentorName && <span className="class-reel-mentor">{pinned.mentorName}</span>}
+                  {cur ? <LiveClassTimer startMin={cur.startMin} endMin={cur.endMin} /> : <span className="class-focus-tag">Next · in {pinned.startMin - nowMin} min</span>}
+                </div>
+                {Array.from({ length: rightCount }, (_, k) => side(k + 1))}
+              </div>
             )
           })()}
         </section>
@@ -321,7 +290,7 @@ export function StudentDashboard() {
       </div>}
 
       {/* In-place popups — the dashboard stays underneath. */}
-      {view && (
+      {view && (!scanLocked || view === 'timetable') && (
         <div className={`modal-backdrop dash-view-backdrop${isOpen ? ' is-open' : ''}`} onClick={closeView}>
           <div
             className={`modal dash-view-modal${view === 'timetable' || view === 'roadmap' ? ' wide' : ''}${isOpen ? ' is-open' : ''}`}

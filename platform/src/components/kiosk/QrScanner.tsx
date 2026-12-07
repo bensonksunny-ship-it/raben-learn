@@ -150,12 +150,33 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => boolean })
   // (e.g. the whole kiosk page navigates away) — never leaves a stream running.
   useEffect(() => () => { void stopReader() }, [])
 
+  // Space bar opens the camera (Esc closes it) — unless the student is typing
+  // somewhere, a button has focus, or another dialog is on top.
+  const statusRef = useRef(status)
+  const openRef = useRef(openCamera)
+  const closeRef = useRef(closeCamera)
+  useEffect(() => { statusRef.current = status; openRef.current = openCamera; closeRef.current = closeCamera })
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))
+      if (e.key === 'Escape' && statusRef.current !== 'closed') { void closeRef.current(); return }
+      if (e.code !== 'Space' && e.key !== ' ') return
+      if (typing || statusRef.current !== 'closed' || document.querySelector('[aria-modal="true"]')) return
+      e.preventDefault()
+      void openRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const overlayOpen = status === 'starting' || status === 'open' || status === 'error'
 
   return (
     <>
       <button type="button" className="btn primary kiosk-scan-trigger" disabled={overlayOpen} onClick={() => void openCamera()}>
-        📷 Tap to Scan
+        📷 Tap to Scan <kbd className="kiosk-scan-kbd">Space</kbd>
       </button>
       {overlayOpen && (
         <div className="kiosk-scan-backdrop" onClick={() => void closeCamera()}>

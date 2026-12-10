@@ -2630,3 +2630,35 @@ button.dash-stat-card:focus-visible { outline: 2px solid var(--primary); outline
 @media (prefers-reduced-motion: reduce) { .class-reel-center { animation: none; } }
 .kiosk-scan-kbd { margin-left: 0.45rem; padding: 0.05rem 0.4rem; border-radius: 5px; border: 1px solid rgba(255,255,255,0.55); background: rgba(255,255,255,0.18); font: inherit; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; }
 @media (hover: none) { .kiosk-scan-kbd { display: none; } }
+
+/* Students page — centred container, no right-edge bleed, 1→4 column grid */
+.students-page { width: 100%; max-width: 80rem; margin-inline: auto; padding-inline: 1.5rem; box-sizing: border-box; overflow-x: clip; min-width: 0; }
+@media (min-width: 640px) { .students-page { padding-inline: 2rem; } }
+.students-page .user-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+@media (min-width: 768px) { .students-page .user-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .students-page .user-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .students-page .user-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.students-page .user-card, .students-page .user-card-info, .students-page .user-card-body { min-width: 0; }
+.students-page .user-card-courses { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.students-page .user-card-badges { min-width: 0; }
+.students-page .panel { min-width: 0; max-width: 100%; box-sizing: border-box; }
+
+/* Student Notes — remaining topics only, collapsible */
+.sn-title { margin: 0 0 1rem; }
+.sn-subject { margin-bottom: 1.5rem; }
+.sn-subject-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1.05rem; margin: 0 0 0.6rem; }
+.sn-count { font-size: 0.72rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: #cffafe; color: #0e7490; }
+.sn-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.sn-item { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s; }
+.sn-item.open { border-color: #67e8f9; box-shadow: 0 4px 14px rgba(8, 145, 178, 0.12); }
+.sn-head { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.8rem 1rem; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sn-head:hover { background: var(--surface-soft); }
+.sn-head-title { flex: 1; min-width: 0; font-weight: 600; }
+.sn-chevron { transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); color: var(--muted-2); }
+.sn-item.open .sn-chevron { transform: rotate(180deg); }
+/* Smooth height animation without measuring: grid row 0fr → 1fr */
+.sn-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+.sn-item.open .sn-body { grid-template-rows: 1fr; }
+.sn-body-inner { min-height: 0; overflow: hidden; padding: 0 1rem; }
+.sn-item.open .sn-body-inner { padding: 0 1rem 1rem; }
+@media (prefers-reduced-motion: reduce) { .sn-body, .sn-chevron { transition: none; } }

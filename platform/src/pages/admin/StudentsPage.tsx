@@ -312,7 +312,7 @@ export function StudentsPage() {
   const visibleStudents = statusFilter === 'applications' ? [] : statusFilter === 'active' ? activeStudents : inactiveStudents
 
   return (
-    <div>
+    <div className="students-page">
       {/* Page header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '1.5rem', gap: '1rem', flexWrap: 'wrap' }}>
         <div>
@@ -364,7 +364,7 @@ export function StudentsPage() {
       {loading ? <p className="muted">Loading…</p> : null}
 
       {/* Active / Inactive filter */}
-      <div className="row" style={{ marginBottom: '1rem' }}>
+      <div className="row" style={{ marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
         <button
           type="button"
           className={`btn small ${statusFilter === 'active' ? 'primary' : 'secondary'}`}
@@ -516,7 +516,7 @@ export function StudentsPage() {
                 </span>
               </div>
               {(s.courseIds ?? []).length > 0
-                ? <div className="user-card-courses">📘 {courseLabel(s.courseIds ?? [])}</div>
+                ? <div className="user-card-courses" title={courseLabel(s.courseIds ?? [])}>📘 {courseLabel(s.courseIds ?? [])}</div>
                 : <div className="muted small">No courses assigned</div>
               }
             </div>

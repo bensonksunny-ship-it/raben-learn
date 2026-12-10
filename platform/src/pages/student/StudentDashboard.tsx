@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { StudentHistory } from './StudentHistory'
+import { StudentNotesView } from './StudentNotesView'
 import { collection, getDocs } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
@@ -27,13 +28,13 @@ const ExamSchedulePage = lazy(() => import('../ExamSchedulePage').then((m) => ({
 // There's no separate "Course View" page/route to navigate to — a course opens as
 // a popup over this same Dashboard (same `?view=` mechanism as Timetable/Notes),
 // the same way every other action here works. Never a competing full-page view.
-type StudentView = 'timetable' | 'planner' | 'history' | 'roadmap' | 'course'
+type StudentView = 'timetable' | 'planner' | 'notes' | 'history' | 'roadmap' | 'course'
 
 function isStudentView(v: string | null): v is StudentView {
-  return v === 'timetable' || v === 'planner' || v === 'history' || v === 'roadmap' || v === 'course'
+  return v === 'timetable' || v === 'planner' || v === 'notes' || v === 'history' || v === 'roadmap' || v === 'course'
 }
 
-const VIEW_TITLE: Record<StudentView, string> = { timetable: 'Timetable', planner: 'Day Planner', history: 'History', roadmap: 'My Roadmap', course: 'Course' }
+const VIEW_TITLE: Record<StudentView, string> = { timetable: 'Timetable', planner: 'Day Planner', notes: 'Notes', history: 'History', roadmap: 'My Roadmap', course: 'Course' }
 
 /** The live countdown + progress bar for the class in session — ticks every second on its own. */
 function LiveClassTimer({ startMin, endMin }: { startMin: number; endMin: number }) {
@@ -286,6 +287,7 @@ export function StudentDashboard() {
         <NavCard title="Timetable" color="#8b5cf6" onClick={() => openView('timetable')} minimal />
         <NavCard title="🗓️ Day Planner" color="#059669" onClick={() => openView('planner')} minimal />
         <NavCard title="My Roadmap" color="#d97706" onClick={() => openView('roadmap')} minimal />
+        <NavCard title="📒 Notes" color="#0891b2" onClick={() => openView('notes')} minimal />
       </div>
       </div>}
 
@@ -306,6 +308,7 @@ export function StudentDashboard() {
               <Suspense fallback={<div className="dash-view-placeholder" aria-busy="true"><span /><span /><span /></div>}>
                 {view === 'timetable' ? <StudentTimetableView />
                   : view === 'planner' ? <StudentDailyPlanner />
+                  : view === 'notes' ? <StudentNotesView />
                   : view === 'history' ? <StudentHistory />
                   : view === 'roadmap' ? <ExamSchedulePage mode="student" />
                   : openCourseId ? (() => {

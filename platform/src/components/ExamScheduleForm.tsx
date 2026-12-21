@@ -77,8 +77,10 @@ export function ExamScheduleForm({ courses, entry, prefill, onClose, onSaved }: 
     setBusy(true); setError('')
     try {
       const clean = { ...draft, notes: draft.notes.trim(), examTitle: draft.examTitle || 'Exam' }
-      if (entry) await updateExamSchedule(entry.id, clean)
-      else await createExamSchedule(clean, { uid: profile?.id ?? '', name: profile?.name ?? '' })
+      const { notified } = entry
+        ? await updateExamSchedule(entry.id, clean)
+        : await createExamSchedule(clean, { uid: profile?.id ?? '', name: profile?.name ?? '' })
+      if (!notified) window.alert('Exam saved, but students could not be notified.')
       onSaved()
     } catch (e) {
       setError(formatFirebaseError(e, 'Could not save the exam'))

@@ -630,7 +630,10 @@ export function SchedulePage({ initialStudentId = null }: { initialStudentId?: s
           onScheduleExams={(drafts) => {
             void (async () => {
               try {
-                for (const d of drafts) await createExamSchedule(d, { uid: profile?.id ?? '', name: profile?.name ?? '' })
+                for (const d of drafts) {
+                  const { notified } = await createExamSchedule(d, { uid: profile?.id ?? '', name: profile?.name ?? '' })
+                  if (!notified) setError('Exam saved, but students could not be notified.')
+                }
               } catch (e) {
                 setError(e instanceof Error ? e.message : 'Could not schedule the exam')
               }

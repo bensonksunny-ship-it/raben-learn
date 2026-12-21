@@ -102,7 +102,8 @@ export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = fal
   const marksBySection = useMemo(() => Object.fromEntries(exam.sections.map((s) => [s.id, s.marksPerQuestion])), [exam])
 
   const [index, setIndex] = useState(0)
-  const [view, setView] = useState<ViewMode>('single')
+  // Staff open on the whole paper; students take it one question at a time.
+  const [view, setView] = useState<ViewMode>(staff ? 'whole' : 'single')
   const [showAnswers, setShowAnswers] = useState(false)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [finished, setFinished] = useState(false)
@@ -201,10 +202,12 @@ export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = fal
           {view === 'single' ? `Question ${index + 1} of ${total}` : `${total} questions · ${answeredCount} answered`}
         </span>
         <div className="qz-head-right">
-          <div className="qz-seg" role="tablist" aria-label="View">
-            <button type="button" role="tab" aria-selected={view === 'single'} className={view === 'single' ? 'active' : ''} onClick={() => setView('single')}>Single Question</button>
-            <button type="button" role="tab" aria-selected={view === 'whole'} className={view === 'whole' ? 'active' : ''} onClick={() => setView('whole')}>Whole Exam</button>
-          </div>
+          {staff && (
+            <div className="qz-seg" role="tablist" aria-label="View">
+              <button type="button" role="tab" aria-selected={view === 'single'} className={view === 'single' ? 'active' : ''} onClick={() => setView('single')}>Single Question</button>
+              <button type="button" role="tab" aria-selected={view === 'whole'} className={view === 'whole' ? 'active' : ''} onClick={() => setView('whole')}>Whole Exam</button>
+            </div>
+          )}
           <span className="qz-score-pill">✓ {correctCount}</span>
         </div>
       </div>

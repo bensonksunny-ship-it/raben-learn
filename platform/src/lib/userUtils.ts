@@ -1,5 +1,6 @@
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore'
 import { normalizeRoles } from './roles'
+import { studentCourseIds } from './studentCourses'
 import type { UserProfile } from '../types'
 
 export function mapUserDoc(docSnap: QueryDocumentSnapshot<DocumentData>): UserProfile {
@@ -11,7 +12,7 @@ export function mapUserDoc(docSnap: QueryDocumentSnapshot<DocumentData>): UserPr
     roles: normalizeRoles(d),
     status: d.status as UserProfile['status'],
     createdAt: d.createdAt,
-    courseIds: (d.courseIds as string[]) ?? [],
+    courseIds: studentCourseIds(d),
     qrToken: typeof d.qrToken === 'string' ? d.qrToken : undefined,
   }
 }

@@ -9,6 +9,7 @@ import { LandscapeExitButton } from '../../components/LandscapeExitButton'
 import { useLandscapeFullscreen } from '../../hooks/useLandscapeFullscreen'
 import { PriorityScheduler } from '../../components/manager/PriorityScheduler'
 import { loadExamSchedules, type ExamScheduleEntry } from '../../lib/examSchedule'
+import { studentCourseIds } from '../../lib/studentCourses'
 import { autoAssignMissing, courseIdsOnSchedule, loadAllPlaceAssignments, loadStudyPlaces, placeNamesByCourse, type AllPlaceAssignments } from '../../lib/studyPlaces'
 import {
   todayStr, addDays, mondayOf, loadEffectiveWeekSchedule,
@@ -76,7 +77,7 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
     void (async () => {
       try {
         const [userSnap, all] = await Promise.all([getDoc(doc(db, 'users', uid)), loadExamSchedules()])
-        const courseIds = (userSnap.data()?.courseIds as string[] | undefined) ?? []
+        const courseIds = studentCourseIds(userSnap.data())
         const mine = new Set(courseIds)
         if (!cancelled) {
           setExamSchedules(all.filter((x) => mine.has(x.courseId)))

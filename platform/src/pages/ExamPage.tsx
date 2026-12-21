@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { useAuth } from '../context/AuthContext'
-import { examAvailability, examEnd, examStart, formatExamWhen, loadExamSchedules, type ExamAvailability, type ExamScheduleEntry } from '../lib/examSchedule'
+import { examAvailability, examEnd, examStart, formatExamWhen, loadExamSchedules, scheduleBadge, type ExamAvailability, type ExamScheduleEntry } from '../lib/examSchedule'
+import { devWarn } from '../lib/devLog'
+import { formatFirebaseError } from '../lib/formatFirebaseError'
 import type { Exam, ExamAttempt } from '../types'
 
 interface Row {
@@ -24,6 +26,7 @@ export default function ExamPage() {
   const [rows, setRows] = useState<Row[]>([])
   const [upcoming, setUpcoming] = useState<ExamScheduleEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     void load()
@@ -31,12 +34,16 @@ export default function ExamPage() {
 
   async function load() {
     const courseIds = profile?.courseIds ?? []
-    if (!firebaseUser?.uid || courseIds.length === 0) { setLoading(false); return }
-    setLoading(true)
+    if (!firebaseUser?.uid) { setLoading(false); return }
+    if (courseIds.length === 0) {
+      if (profile) devWarn('student has no subjects, so no exams can match', firebaseUser.uid)
+      setUpcoming([]); setRows([]); setLoading(false); return
+    }
+    setLoading(true); setError('')
     try {
       const [attemptsSnap, allSchedules] = await Promise.all([
         getDocs(query(collection(db, 'examAttempts'), where('studentId', '==', firebaseUser.uid))),
-        loadExamSchedules().catch(() => [] as ExamScheduleEntry[]),
+        loadExamSchedules(),
       ])
       const attemptsByExam = new Map<string, ExamAttempt>()
       attemptsSnap.forEach((d) => {
@@ -44,6 +51,7 @@ export default function ExamPage() {
         attemptsByExam.set(a.examId, a)
       })
       const schedules = allSchedules.filter((s) => courseIds.includes(s.courseId))
+      if (schedules.length === 0) devWarn('no schedule matches this student’s subjects', { courseIds, scheduled: allSchedules.map((s) => s.courseId) })
       const now = new Date()
       setUpcoming(schedules.filter((s) => examEnd(s) >= now))
 
@@ -64,6 +72,9 @@ export default function ExamPage() {
         })
       }
       setRows(out)
+    } catch (e) {
+      devWarn('could not load exams', e)
+      setError(formatFirebaseError(e, 'Could not load exams'))
     } finally { setLoading(false) }
   }
 
@@ -75,6 +86,8 @@ export default function ExamPage() {
     <div style={{ maxWidth: 640, margin: '0 auto', padding: '2rem 1rem' }}>
       <h1 style={{ marginBottom: '0.3rem' }}>Exams</h1>
       <p className="muted" style={{ marginBottom: '1.5rem' }}>Your exam timetable and online exams.</p>
+
+      {error && <p className="error">{error}</p>}
 
       <h2 style={{ fontSize: '1.05rem', marginBottom: '0.6rem' }}>📅 Upcoming exams</h2>
       {upcoming.length === 0 ? (
@@ -96,7 +109,7 @@ export default function ExamPage() {
                     <Link to={`/exam/${s.courseId}/${s.examId}/instructions`} className="btn primary small">Start →</Link>
                   ) : live ? (
                     <span className="tag danger">Now</span>
-                  ) : null}
+                  ) : <span className="tag">{scheduleBadge(s)}</span>}
                 </div>
               </div>
             )

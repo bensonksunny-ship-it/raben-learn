@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { collection, getDocs } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { mapCourseDoc } from '../lib/courses'
@@ -6,7 +6,7 @@ import { formatFirebaseError } from '../lib/formatFirebaseError'
 import { examEnd, loadExamSchedules, type ExamScheduleDraft, type ExamScheduleEntry } from '../lib/examSchedule'
 import { isPass, loadStudentResults, type ExamResult } from '../lib/examMarks'
 import { LEVELS, levelName } from '../lib/levels'
-import { loadMyOpenExams, pathStatuses, setExamOpen, splitPapers } from '../lib/examPath'
+import { loadMyOpenExams, normTopicTitle, paperMatchesTopic, pathStatuses, setExamOpen, splitPapers } from '../lib/examPath'
 import { useAuth } from '../context/AuthContext'
 import { isPaperUploaded } from '../lib/examUpload'
 import { Link } from 'react-router-dom'
@@ -14,6 +14,8 @@ import { can } from '../lib/rbac'
 import { mapUserDoc } from '../lib/userUtils'
 import { readTopicsFromSessionDoc } from '../lib/topics'
 import { ExamScheduleForm } from '../components/ExamScheduleForm'
+import { HousePorch, HouseRoof } from '../components/FarmHouse'
+import { HOUSE_WIDTH, PORCH_HEIGHT, ROOF_HEIGHT } from '../lib/farmHouse'
 import { EmptyState } from '../components/EmptyState'
 import { QuestionPaperModal, type PaperKind } from '../components/QuestionPaperModal'
 import type { Course, Exam, LevelId, UserProfile } from '../types'
@@ -58,13 +60,18 @@ interface Inspecting {
 
 const ROW_HEIGHT = 240 // minimum px of road between level stops
 const WINDOWS_PER_ROW = 6
-/** More floors than this and the house widens into a 2-column grid of floors. */
+/** More floors than this and the house widens into a 2-column grid of floors — sooner
+ *  on a roomy map, so it stays a broad, low farmhouse rather than a tower. */
 const WIDE_AFTER = 4
+const WIDE_AFTER_ROOMY = 2
+const ROOMY_MAP = 760 // px
 const WINDOWS_PER_ROW_WIDE = 5
 /** Tallest a house may be (unscaled px) — taller ones are shrunk to fit. */
 const MAX_HOUSE_HEIGHT = 320
 /** Desktop zoom applied to houses (see `.ej-path-outer` `--s` in index.css). */
 const HOUSE_ZOOM = 1.3
+/** Each level's own warm shingle colour, in road order. */
+const ROOF_COLORS = ['#c4512f', '#a8482f', '#bd6a35', '#b03f32', '#a65f35', '#cc6440', '#94503a']
 const FLOOR_COLORS = ['#ff8a65', '#4fc3f7', '#81c784', '#ba68c8', '#ffca28']
 const isUploaded = (p: Exam) => isPaperUploaded(p)
 
@@ -87,11 +94,19 @@ function buildHouse(
     const syllabus = basis === 'upload' ? topicsByCourse.get(course.id) ?? [] : []
     const topics: TopicSlot[] = syllabus.length > 0
       ? syllabus.map((t) => {
-        const papers = topic.filter((p) => p.topicId === t.id)
+        const papers = topic.filter((p) => paperMatchesTopic(p, t))
         const best = papers.find(ok) ?? papers.find(isUploaded) ?? papers[0] ?? null
         return { id: t.id, title: t.title || 'Topic', done: papers.some(ok), paperId: best?.id ?? null }
       })
-      : topic.map((p) => ({ id: p.id, title: p.topicTitle || p.title, done: ok(p), paperId: p.id }))
+      // No syllabus (student view): one window per topic — its sets grouped by topicId — keyed by the topic, not a paper.
+      : [...topic.reduce((m, p) => {
+        const key = p.topicId || normTopicTitle(p.topicTitle || p.title)
+        m.set(key, [...(m.get(key) ?? []), p])
+        return m
+      }, new Map<string, Exam[]>())].map(([key, papers]) => {
+        const best = papers.find(ok) ?? papers.find(isUploaded) ?? papers[0]!
+        return { id: key, title: best.topicTitle || best.title, done: papers.some(ok), paperId: best.id }
+      })
     const topicDone = topics.filter((t) => t.done).length
     floors.push({ course, topics, topicDone, topicTotal: topics.length, mainDone: main.some(ok) })
   }
@@ -100,30 +115,36 @@ function buildHouse(
 }
 
 /** Rough drawn height of a house above its stop (px, at the 1.3× wide-screen scale), for spacing the road. */
-const isWide = (h: LevelHouse) => h.floors.length > WIDE_AFTER
+const isWide = (h: LevelHouse, roomy: boolean) => h.floors.length > (roomy ? WIDE_AFTER_ROOMY : WIDE_AFTER)
 
-/** Natural (unscaled) height of a house: flag + roof + floors + door strip. */
-function rawHouseHeight(h: LevelHouse): number {
-  if (!isWide(h)) {
-    const floors = h.floors.reduce((sum, f) => sum + 30 + Math.max(1, Math.ceil(f.topics.length / WINDOWS_PER_ROW)) * 22, 0)
-    return 32 + 57 + 34 + floors + Math.max(0, h.floors.length - 1) * 4 + 12
+/** Ground storey: one row of windows either side of the front door, taller if its topics need more rows. */
+function groundHeight(h: LevelHouse, wide: boolean): number {
+  const perSide = Math.ceil((h.floors[0]?.topics.length ?? 0) / 2)
+  return PORCH_HEIGHT + Math.max(0, Math.ceil(perSide / (wide ? 6 : 3)) - 1) * 24
+}
+
+/** Natural (unscaled) height of a house: flag + roof + floors + porch. */
+function rawHouseHeight(h: LevelHouse, roomy: boolean): number {
+  if (!isWide(h, roomy)) {
+    const floors = h.floors.slice(1).reduce((sum, f) => sum + 30 + Math.max(1, Math.ceil(f.topics.length / WINDOWS_PER_ROW)) * 22, 0)
+    return 32 + ROOF_HEIGHT.normal + groundHeight(h, false) + floors + Math.max(0, h.floors.length - 2) * 4 + (h.floors.length > 1 ? 18 : 30)
   }
   // Wide: floors pair up side by side (top one spans both columns when the count is odd).
   const fh = (n: number) => 24 + Math.max(1, Math.ceil(n / WINDOWS_PER_ROW_WIDE)) * 19
-  const rev = [...h.floors].reverse()
+  const rev = h.floors.slice(1).reverse()
   let floors = 0
   let i = 0
   if (rev.length % 2 === 1) { floors += 24 + Math.max(1, Math.ceil(rev[0]!.topics.length / (WINDOWS_PER_ROW_WIDE * 2))) * 19; i = 1 }
   for (; i < rev.length; i += 2) floors += Math.max(fh(rev[i]!.topics.length), fh(rev[i + 1]!.topics.length))
-  return 32 + 66 + 34 + floors + 12
+  return 32 + ROOF_HEIGHT.wide + groundHeight(h, true) + floors + 22
 }
 
 /** Shrink factor that keeps a house within MAX_HOUSE_HEIGHT. */
-const houseFit = (h: LevelHouse) => Math.min(1, MAX_HOUSE_HEIGHT / rawHouseHeight(h))
+const houseFit = (h: LevelHouse, roomy: boolean) => Math.min(1, MAX_HOUSE_HEIGHT / rawHouseHeight(h, roomy))
 
 /** On-screen height of a house (capped, at desktop zoom) — used to space the road stops. */
-function houseHeight(h: LevelHouse): number {
-  return Math.min(rawHouseHeight(h), MAX_HOUSE_HEIGHT) * HOUSE_ZOOM
+function houseHeight(h: LevelHouse, roomy: boolean): number {
+  return Math.min(rawHouseHeight(h, roomy), MAX_HOUSE_HEIGHT) * HOUSE_ZOOM
 }
 
 /** A house is complete once every floor is fully built and the roof is on. */
@@ -144,55 +165,6 @@ function buildPathD(points: { x: number; y: number }[]): string {
     d += ` C ${p0.x} ${midY}, ${p1.x} ${midY}, ${p1.x} ${p1.y}`
   }
   return d
-}
-
-/** Rounded dome roof with tiles and a chimney — the Main Exam; a blueprint until it's passed. */
-function Roof({ built, lights, wide = false }: { built: boolean; lights: boolean[]; wide?: boolean }) {
-  const id = `tiles-${useId().replace(/:/g, '')}`
-  const dome = 'M4 44 C 6 22, 34 4, 62 4 C 90 4, 118 22, 120 44 Q 62 38 4 44 Z'
-  return (
-    <svg className={`ej-roof${built ? ' built' : ''}`} viewBox="0 -14 124 60" preserveAspectRatio={wide ? 'none' : undefined} aria-hidden>
-      <defs>
-        <pattern id={id} width="12" height="7" patternUnits="userSpaceOnUse">
-          <path d="M0 7 Q 6 -1 12 7" fill="none" stroke="rgba(110,25,5,0.38)" strokeWidth="1.3" />
-        </pattern>
-      </defs>
-      {built && (
-        <g className="ej-smoke">
-          <circle cx="93" cy="-4" r="3" /><circle cx="97" cy="-10" r="4" />
-        </g>
-      )}
-      <g className="ej-chimney">
-        <rect x="86" y="2" width="12" height="22" rx="3" />
-        <rect className="ej-chimney-cap" x="84" y="0" width="16" height="5" rx="2.5" />
-      </g>
-      <path className="ej-roof-shape" d={dome} />
-      {built && <path d={dome} fill={`url(#${id})`} />}
-      {!built && (
-        // Run-down roof: faded tiles, missing tiles (holes) and a crack — repaired once the Main Exams are done.
-        <g className="ej-roof-ruin">
-          <path d={dome} fill={`url(#${id})`} opacity="0.35" />
-          <path className="hole" d="M26 33 L31 29 L37 31 L38 36 L33 39 L27 38 Z" />
-          <path className="hole" d="M78 15 L84 13 L88 17 L86 22 L80 22 Z" />
-          <path className="hole" d="M98 32 L103 30 L106 34 L102 38 Z" />
-          <path className="crack" d="M50 6 L47 12 L51 17 L46 24 L49 29" />
-          <path className="crack" d="M92 24 L96 28 L94 34" />
-        </g>
-      )}
-      <path className="ej-roof-trim" d="M18 34 C 30 22, 46 16, 62 16 C 78 16, 94 22, 106 34" />
-      {built && <path className="ej-roof-eave" d="M1 43 Q 62 35 123 43 Q 124 47 121 48 Q 62 41 3 48 Q 0 47 1 43 Z" />}
-      {built && <path className="ej-roof-star" d="M62 -9 L64.2 -4.2 L69.4 -3.6 L65.5 -0.1 L66.6 5 L62 2.4 L57.4 5 L58.5 -0.1 L54.6 -3.6 L59.8 -4.2 Z" />}
-      <circle className="ej-roof-window" cx="62" cy="26" r="6.5" />
-      <path className="ej-roof-mullion" d="M62 19.5 V 32.5 M55.5 26 H 68.5" />
-      {lights.map((on, k) => {
-        // One light per subject's Main Exam, spread along the lower curve of the dome.
-        const t = lights.length === 1 ? 0.5 : k / (lights.length - 1)
-        const cx = 16 + 92 * t
-        const cy = 39 - 5 * Math.sin(Math.PI * t)
-        return <circle key={k} className={`ej-roof-light${on ? ' on' : ''}`} cx={cx} cy={cy} r={lights.length > 8 ? 2.4 : 3.2} />
-      })}
-    </svg>
-  )
 }
 
 /** Little top-down farm tractor, nose pointing down the track. */
@@ -408,8 +380,7 @@ function Scenery({ item }: { item: SceneryItem }) {
   }
 }
 
-/** Tall, uncut grass — cut down to a neat tuft once the yard is cleaned. */
-/** Tall, wild, uncut grass (jagged blades) — trimmed down to a neat tuft once that part is done. */
+/** A tuft of garden grass — mown short once the student arrives. */
 function TallGrass() {
   return (
     <svg viewBox="0 0 22 32" aria-hidden>
@@ -425,7 +396,7 @@ function TallGrass() {
 // Where the yard's pieces sit, drawn for a road on the right (mirrored otherwise):
 // x in % of the yard, y in px from its top, d = clean-up delay in ms.
 // [x, y, delay, height scale]
-const YARD_BACK_GRASS: [number, number, number, number][] = [[1, 30, 0, 1.3], [5, 16, 120, 1.6], [9, 40, 240, 1.2], [3, 56, 360, 1.4], [13, 24, 60, 1.5], [15, 50, 300, 1.1], [7, 66, 180, 1.3]]
+const YARD_BACK_GRASS: [number, number, number, number][] = [[5, 66, 120, 1.1], [9, 58, 240, 1.2], [13, 64, 60, 1], [17, 54, 300, 1.1]]
 // A dense row hugging the base of the house (creeping up its walls), then a looser row in front.
 const YARD_FRONT_GRASS: [number, number, number, number][] = [
   [4, 70, 0, 1.5], [11, 72, 90, 1.2], [18, 68, 180, 1.7], [25, 71, 60, 1.3], [32, 69, 240, 1.6], [39, 72, 120, 1.2], [46, 68, 300, 1.8],
@@ -433,25 +404,24 @@ const YARD_FRONT_GRASS: [number, number, number, number][] = [
   [8, 86, 60, 1.1], [22, 90, 240, 1.3], [36, 88, 120, 1.0], [50, 92, 300, 1.2], [64, 88, 180, 1.0], [78, 90, 60, 1.2], [92, 86, 270, 1.0],
 ]
 
-/** The ground round a house — dirt, weeds and uncut grass until the student arrives, then a cut lawn. */
+/** The ground round a house — a soft lawn, mown and planted with flowers once the student arrives. */
 /** The yard sits a little off the road side of its house, and mirrors when the road is on the left. */
 const yardStyle = (x: number, y: number, inner: number) => ({ left: `calc(${x}% - ${inner * 20}px)`, top: y, ['--flip' as string]: inner })
 
-function YardBack({ clean, x, y, inner }: { clean: boolean; x: number; y: number; inner: number }) {
+function YardBack({ clean, wide, x, y, inner }: { clean: boolean; wide: boolean; x: number; y: number; inner: number }) {
   return (
-    <div className={`ej-yard back${clean ? ' clean' : ''}`} style={yardStyle(x, y, inner)} aria-hidden>
+    <div className={`ej-yard back${wide ? ' wide' : ''}${clean ? ' clean' : ''}`} style={yardStyle(x, y, inner)} aria-hidden>
       <span className="ej-yard-dirt" />
       <span className="ej-yard-lawn" />
-      <span className="ej-weeds" style={{ left: '7%', top: 0 }}><Tree size={0.62} /></span>
       {YARD_BACK_GRASS.map(([gx, gy, d, h], k) => <span key={k} className={`ej-tall v${k % 3}`} style={{ left: `${gx}%`, top: gy, transitionDelay: `${d}ms`, ['--h' as string]: h }}><TallGrass /></span>)}
       <span className="ej-yard-fence l" />
     </div>
   )
 }
 
-function YardFront({ clean, cleaning, x, y, inner }: { clean: boolean; cleaning: boolean; x: number; y: number; inner: number }) {
+function YardFront({ clean, cleaning, wide, x, y, inner }: { clean: boolean; wide: boolean; cleaning: boolean; x: number; y: number; inner: number }) {
   return (
-    <div className={`ej-yard front${clean ? ' clean' : ''}${cleaning ? ' cleaning' : ''}`} style={yardStyle(x, y, inner)} aria-hidden>
+    <div className={`ej-yard front${wide ? ' wide' : ''}${clean ? ' clean' : ''}${cleaning ? ' cleaning' : ''}`} style={yardStyle(x, y, inner)} aria-hidden>
       {YARD_FRONT_GRASS.map(([gx, gy, d, h], k) => <span key={k} className={`ej-tall v${k % 3}`} style={{ left: `${gx}%`, top: gy, transitionDelay: `${d}ms`, ['--h' as string]: h }}><TallGrass /></span>)}
       <span className="ej-flowerbed l" />
       {cleaning && <><i className="ej-dust" style={{ left: '22%', top: 52 }} /><i className="ej-dust" style={{ left: '50%', top: 66, animationDelay: '0.3s' }} /><i className="ej-dust" style={{ left: '78%', top: 54, animationDelay: '0.6s' }} /></>}
@@ -660,7 +630,10 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
       return [c.id, { papers }] as const
     }))
       .then((rows) => { if (!cancelled) { setExamInfo(new Map(rows)); setExamReady(true) } })
-      .catch(() => { if (!cancelled) setExamReady(true) /* houses just stay as sketches */ })
+      .catch((e) => {
+        if (import.meta.env.DEV) console.warn('[ExamSchedule] could not load exam papers (permissions?)', e)
+        if (!cancelled) setExamReady(true) /* houses just stay as sketches */
+      })
     return () => { cancelled = true }
   }, [courses, loading])
 
@@ -695,7 +668,8 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
 
   // One stop per level; each house stands on the road at its stop.
   // Stops are spaced so each house clears the one two stops back on its own side of the road.
-  const heights = houses.map(houseHeight)
+  const roomy = mapW >= ROOMY_MAP
+  const heights = houses.map((h) => houseHeight(h, roomy))
   const ys: number[] = []
   let prevGap = ROW_HEIGHT
   houses.forEach((_, i) => {
@@ -708,7 +682,7 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
   const zoom = typeof window !== 'undefined' && window.matchMedia('(min-width: 1000px)').matches ? HOUSE_ZOOM : 1
   const houseXs: number[] = []
   const points = houses.map((h, i) => {
-    const half = (isWide(h) ? 130 : 95) * zoom * houseFit(h) // half the drawn house width, px
+    const half = (isWide(h, roomy) ? HOUSE_WIDTH.wide / 2 + 25 : 95) * zoom * houseFit(h, roomy) // half the drawn house width, px
     const onLeft = i % 2 === 0
     const hx = Math.max(half + 6, mapW * 0.18)
     const rx = Math.max(hx + half + 45, mapW * 0.4)
@@ -824,19 +798,76 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
               const blocker = blockerOf[i]!
               const locked = blocker >= 0
               const empty = house.floors.length === 0
-              const visibleFloors = house.floors
+              const [groundFloor, ...upper] = house.floors
               const topicDone = house.floors.reduce((n, f) => n + f.topicDone, 0)
               const topicTotal = house.floors.reduce((n, f) => n + f.topicTotal, 0)
-              // The whole house (facade, front door, roof) is restored once every subject's Main Exam is done.
-              const painted = !empty && house.roofBuilt
               // Green where the car has reached (done or the active stop), amber at the next stop, red beyond.
               const signal = locked ? 'red' : complete[i] || i <= carIndex ? 'green' : i === carIndex + 1 ? 'amber' : 'red'
-              const groundBuilt = painted
               const inner = roadX > x ? 1 : -1 // the road is on this side of the house
-              const wide = isWide(house)
+              const wide = isWide(house, roomy)
+              const style = i % 2 === 0 ? 'farmhouse' : 'barn'
               const open = (target: Omit<Inspecting, 'levelId'> = {}) => {
                 if (locked) { setLockNotice(`Finish other levels first — complete ${levelName(houses[blocker]!.levelId)} to unlock ${levelName(house.levelId)}.`); return }
                 if (!empty) setInspecting({ levelId: house.levelId, ...target })
+              }
+              /** One subject's storey; the first subject lives on the ground floor, behind the porch. */
+              const storey = (f: SubjectFloor, ground = false) => {
+                const pct = f.topicTotal > 0 ? Math.round((f.topicDone / f.topicTotal) * 100) : 0
+                const color = FLOOR_COLORS[house.floors.indexOf(f) % FLOOR_COLORS.length]!
+                const openFloor = () => open({ courseId: f.course.id, kind: 'topic' })
+                const state = (done: boolean) => (done ? (isStudent ? ' — passed' : ' — uploaded') : '')
+                // The ground floor's windows sit either side of the front door.
+                const half = Math.ceil(f.topics.length / 2)
+                const windows = (list: TopicSlot[]) => (
+                    <span className="ej-floor-windows">
+                      {list.length === 0
+                        ? <><span className="ej-window" aria-hidden />{!ground && <span className="ej-window" aria-hidden />}</>
+                        : list.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            className={`ej-window${t.done ? ' lit' : ''}`}
+                            aria-label={`${f.course.title}, ${t.title}${t.done ? (isStudent ? ', passed' : ', uploaded') : ''}`}
+                            disabled={empty}
+                            onClick={(e) => { e.stopPropagation(); open({ courseId: f.course.id, kind: 'topic', paperId: t.paperId ?? undefined, topic: { id: t.id, title: t.title } }) }}
+                            onMouseEnter={showTip(f.course.title, `${t.title}${state(t.done)}`)}
+                            onFocus={showTip(f.course.title, `${t.title}${state(t.done)}`)}
+                            onMouseLeave={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
+                          />
+                        ))}
+                    </span>
+                )
+                return (
+                  <div
+                    key={f.course.id}
+                    role="button"
+                    tabIndex={empty ? -1 : 0}
+                    className={`ej-floor${ground ? ' ground' : ''}${pct === 100 ? ' built' : ''}${f.mainDone ? ' main-done' : ''}`}
+                    style={{ ['--floor' as string]: color }}
+                    aria-label={`${f.course.title} Topic Exams, ${f.topicDone} of ${f.topicTotal} ${isStudent ? 'passed' : 'uploaded'}`}
+                    onClick={openFloor}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFloor() } }}
+                    onMouseEnter={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
+                    onFocus={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
+                    onMouseLeave={hideTip}
+                    onBlur={hideTip}
+                  >
+                    {/* Topic Exams warm the floor up bit by bit; its Main Exam paints the whole floor. */}
+                    <span className="ej-floor-fill" style={{ height: `${f.mainDone ? 100 : pct}%` }} aria-hidden />
+                    {ground && windows(f.topics.slice(0, half))}
+                    <button
+                      type="button"
+                      className={`ej-floor-door${f.mainDone ? ' done' : ''}`}
+                      disabled={empty}
+                      aria-label={`${f.course.title} Main Exam${f.mainDone ? (isStudent ? ', passed' : ', uploaded') : ''}`}
+                      onClick={(e) => { e.stopPropagation(); open({ courseId: f.course.id, kind: 'main' }) }}
+                      onMouseEnter={showTip(f.course.title, `Main Exam${state(f.mainDone)}`)}
+                      onFocus={showTip(f.course.title, `Main Exam${state(f.mainDone)}`)}
+                      onMouseLeave={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
+                    />
+                    {windows(ground ? f.topics.slice(half) : f.topics)}
+                  </div>
+                )
               }
               const onLockedClick = locked ? { onClick: () => open() } : {}
               return (
@@ -846,83 +877,38 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
                     style={{ left: `${Math.min(x, roadX)}%`, width: `${Math.abs(roadX - x)}%`, top: y + 2 }}
                     aria-hidden
                   />
-                  <YardBack clean={yardClean} x={x} y={y} inner={inner} />
-                  <YardFront clean={yardClean} cleaning={i === carIndex && phase === 'cleaning'} x={x} y={y} inner={inner} />
+                  <YardBack clean={yardClean} wide={wide} x={x} y={y} inner={inner} />
+                  <YardFront clean={yardClean} cleaning={i === carIndex && phase === 'cleaning'} wide={wide} x={x} y={y} inner={inner} />
                   <div
                     {...onLockedClick}
-                    className={`ej-level${locked ? ' locked' : ''}${complete[i] ? ' complete' : ''}${wide ? ' wide' : ''}`}
+                    className={`ej-level${locked ? ' locked' : ''}${empty ? ' empty' : ''}${complete[i] ? ' complete' : ''}${wide ? ' wide' : ''}`}
                     style={{
                       left: `${x}%`,
                       top: y,
-                      ['--fit' as string]: houseFit(house),
+                      ['--fit' as string]: houseFit(house, roomy),
+                      ['--roof' as string]: ROOF_COLORS[i % ROOF_COLORS.length]!,
                     }}
                   >
-                    {locked && <span className="ej-lock" aria-hidden>🔒</span>}
                     {complete[i] && <span className="ej-sparkles" aria-hidden><i /><i /><i /><i /></span>}
                     {house.roofBuilt && <div className="ej-flag" aria-hidden>🚩</div>}
                     <div className="ej-plot">
-                      <div className={`ej-building${empty ? ' disabled' : ''}${house.roofBuilt ? ' built' : ''}${wide ? ' wide' : ''}`}>
+                      <div className={`ej-building${empty ? ' disabled' : ''}${wide ? ' wide' : ''} ${style}`}>
                         {/* The roof is the level's crowning cap — it finishes by itself once every subject's Main Exam is done. */}
-                        <div className="ej-roof-cap" title={house.roofBuilt ? `${levelName(house.levelId)} complete` : undefined}>
-                          <Roof built={house.roofBuilt} lights={house.floors.map((f) => f.mainDone)} wide={wide} />
+                        <div title={house.roofBuilt ? `${levelName(house.levelId)} complete` : undefined}>
+                          <HouseRoof style={style} built={house.roofBuilt} smoking={!locked && !empty} lights={house.floors.map((f) => f.mainDone)} wide={wide} />
                         </div>
-                        <div className={`ej-walls${painted ? ' painted' : empty ? '' : ' scaffold'}${groundBuilt ? ' door-built' : ''}${wide ? ` wide${house.floors.length % 2 === 1 ? ' odd' : ''}` : ''}`}>
-                          {[...visibleFloors].reverse().map((f) => {
-                            const pct = f.topicTotal > 0 ? Math.round((f.topicDone / f.topicTotal) * 100) : 0
-                            const color = FLOOR_COLORS[house.floors.indexOf(f) % FLOOR_COLORS.length]!
-                            const openFloor = () => open({ courseId: f.course.id, kind: 'topic' })
-                            const state = (done: boolean) => (done ? (isStudent ? ' — passed' : ' — uploaded') : '')
-                            return (
-                              <div
-                                key={f.course.id}
-                                role="button"
-                                tabIndex={empty ? -1 : 0}
-                                className={`ej-floor${pct === 100 ? ' built' : ''}${f.mainDone ? ' main-done' : ''}`}
-                                style={{ ['--floor' as string]: color, ['--wild' as string]: f.mainDone ? 0 : 1 - pct / 100 }}
-                                aria-label={`${f.course.title} Topic Exams, ${f.topicDone} of ${f.topicTotal} ${isStudent ? 'passed' : 'uploaded'}`}
-                                onClick={openFloor}
-                                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFloor() } }}
-                                onMouseEnter={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
-                                onFocus={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
-                                onMouseLeave={hideTip}
-                                onBlur={hideTip}
-                              >
-                                {/* Topic Exams warm the floor up bit by bit; its Main Exam paints the whole floor. */}
-                                <span className="ej-floor-fill" style={{ height: `${f.mainDone ? 100 : pct}%` }} aria-hidden />
-                                <button
-                                  type="button"
-                                  className={`ej-floor-door${f.mainDone ? ' done' : ''}`}
-                                  disabled={empty}
-                                  aria-label={`${f.course.title} Main Exam${f.mainDone ? (isStudent ? ', passed' : ', uploaded') : ''}`}
-                                  onClick={(e) => { e.stopPropagation(); open({ courseId: f.course.id, kind: 'main' }) }}
-                                  onMouseEnter={showTip(f.course.title, `Main Exam${state(f.mainDone)}`)}
-                                  onFocus={showTip(f.course.title, `Main Exam${state(f.mainDone)}`)}
-                                  onMouseLeave={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
-                                />
-                                <span className="ej-floor-windows">
-                                  {f.topics.length === 0
-                                    ? <><span className="ej-window" aria-hidden /><span className="ej-window" aria-hidden /></>
-                                    : f.topics.map((t) => (
-                                      <button
-                                        key={t.id}
-                                        type="button"
-                                        className={`ej-window${t.done ? ' lit' : ''}`}
-                                        aria-label={`${f.course.title}, ${t.title}${t.done ? (isStudent ? ', passed' : ', uploaded') : ''}`}
-                                        disabled={empty}
-                                        onClick={(e) => { e.stopPropagation(); open({ courseId: f.course.id, kind: 'topic', paperId: t.paperId ?? undefined, topic: { id: t.id, title: t.title } }) }}
-                                        onMouseEnter={showTip(f.course.title, `${t.title}${state(t.done)}`)}
-                                        onFocus={showTip(f.course.title, `${t.title}${state(t.done)}`)}
-                                        onMouseLeave={showTip(f.course.title, `Topic Exams ${f.topicDone}/${f.topicTotal}`)}
-                                      />
-                                    ))}
-                                </span>
-                              </div>
-                            )
-                          })}
-                          <span className="ej-door" aria-hidden />
+                        <div className={`ej-walls${wide ? ` wide${upper.length % 2 === 1 ? ' odd' : ''}` : ''}${upper.length === 0 ? ' low' : ''}`}>
+                          {[...upper].reverse().map((f) => storey(f))}
+                          <div className="fh-ground" style={{ height: groundHeight(house, wide) }}>
+                            {groundFloor && storey(groundFloor, true)}
+                            <HousePorch style={style} wide={wide} height={groundHeight(house, wide)} furnished={!groundFloor} />
+                          </div>
+                          {/* last, so the storeys' :nth-child layout isn't shifted */}
+                          <span className="fh-side" aria-hidden />
                         </div>
                       </div>
-                      <div className="ej-lawn" aria-hidden />
+                      <span className="fh-shadow" aria-hidden />
+                      {locked && <span className="ej-lock" aria-hidden>🔒</span>}
                     </div>
                   </div>
                   <span className="ej-stopline" style={{ left: `${roadX}%`, top: y + 34 }} aria-hidden />

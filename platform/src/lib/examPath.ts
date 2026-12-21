@@ -4,6 +4,18 @@ import { LEVELS } from './levels'
 import type { ExamResult } from './examMarks'
 import type { Course, Exam } from '../types'
 
+/** Topic titles compared loosely — case, quotes, dashes and spacing don't matter. */
+export function normTopicTitle(t: string | null | undefined): string {
+  return (t ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/** Does this paper belong to the given syllabus topic? Id first, then the title. */
+export function paperMatchesTopic(p: Exam, topic: { id: string; title: string }): boolean {
+  if (p.topicId && p.topicId === topic.id) return true
+  const want = normTopicTitle(topic.title)
+  return want !== '' && (normTopicTitle(p.topicTitle) === want)
+}
+
 /** A subject's papers in path order: topic exams (by topic title, numeric-aware), then Main Exam. */
 export function splitPapers(papers: Exam[]): { topic: Exam[]; main: Exam[] } {
   const topic = papers.filter((p) => p.topicId)

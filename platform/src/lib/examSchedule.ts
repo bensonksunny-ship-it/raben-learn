@@ -1,5 +1,8 @@
 import { addDoc, collection, deleteDoc, doc, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase/config'
+import { devWarn } from './devLog'
+import { normTopicTitle } from './examPath'
+import { clearExamNotifications, notifyExamScheduled } from './notifications'
 import type { Exam, ExamType } from '../types'
 
 /**
@@ -32,6 +35,12 @@ export type ExamScheduleDraft = Omit<ExamScheduleEntry, 'id' | 'createdBy' | 'cr
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
+/** "9:05" and "09:05:00" → "09:05", so an oddly saved time never hides an exam. */
+function normTime(v: unknown): string {
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(str(v).trim())
+  return m ? `${m[1]!.padStart(2, '0')}:${m[2]}` : str(v)
+}
+
 export function mapExamSchedule(id: string, d: Record<string, unknown>): ExamScheduleEntry {
   const t = str(d.examType)
   return {
@@ -42,7 +51,7 @@ export function mapExamSchedule(id: string, d: Record<string, unknown>): ExamSch
     examTitle: str(d.examTitle),
     examType: t === 'mcq' || t === 'written' ? t : null,
     date: str(d.date),
-    startTime: str(d.startTime),
+    startTime: normTime(d.startTime),
     durationMinutes: Number(d.durationMinutes ?? 0) || 60,
     notes: str(d.notes),
     createdBy: str(d.createdBy),
@@ -53,26 +62,50 @@ export function mapExamSchedule(id: string, d: Record<string, unknown>): ExamSch
 /** Every scheduled exam, soonest first. The collection stays small (one doc per
  *  sitting), so callers filter client-side by course/date. */
 export async function loadExamSchedules(): Promise<ExamScheduleEntry[]> {
-  const snap = await getDocs(collection(db, 'exam_schedules'))
+  const snap = await getDocs(collection(db, 'exam_schedules')).catch((e) => {
+    devWarn('could not load exam_schedules (permissions?)', e)
+    throw e
+  })
+  if (snap.empty) devWarn('exam_schedules is empty')
   return snap.docs
     .map((d) => mapExamSchedule(d.id, d.data()))
-    .filter((e) => e.courseId && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && /^\d{2}:\d{2}$/.test(e.startTime))
+    .filter((e) => {
+      const ok = e.courseId && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && /^\d{2}:\d{2}$/.test(e.startTime)
+      if (!ok) devWarn('exam schedule skipped — missing subject, date or time', e)
+      return ok
+    })
     .sort((a, b) => examStart(a).getTime() - examStart(b).getTime())
 }
 
-export async function createExamSchedule(draft: ExamScheduleDraft, by: { uid: string; name: string }): Promise<string> {
+/** The booking is already saved by now, so a failure here is reported, never thrown. */
+async function notifyStudents(id: string, draft: ExamScheduleDraft, label: string): Promise<boolean> {
+  if (examEnd(draft) < new Date()) return true
+  try {
+    await notifyExamScheduled(id, draft.courseId, {
+      title: `${label}: ${draft.courseTitle} — ${draft.examTitle || 'Exam'}`, body: formatExamWhen(draft),
+    })
+    return true
+  } catch (e) {
+    console.error('Exam saved, but students could not be notified', e)
+    return false
+  }
+}
+
+export async function createExamSchedule(draft: ExamScheduleDraft, by: { uid: string; name: string }): Promise<{ notified: boolean }> {
   const ref = await addDoc(collection(db, 'exam_schedules'), {
     ...draft, createdBy: by.uid, createdByName: by.name, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
-  return ref.id
+  return { notified: await notifyStudents(ref.id, draft, 'New exam') }
 }
 
-export async function updateExamSchedule(id: string, draft: ExamScheduleDraft): Promise<void> {
+export async function updateExamSchedule(id: string, draft: ExamScheduleDraft): Promise<{ notified: boolean }> {
   await updateDoc(doc(db, 'exam_schedules', id), { ...draft, updatedAt: serverTimestamp() })
+  return { notified: await notifyStudents(id, draft, 'Exam updated') }
 }
 
 export async function deleteExamSchedule(id: string): Promise<void> {
   await deleteDoc(doc(db, 'exam_schedules', id))
+  await clearExamNotifications(id).catch((e) => console.error('Could not clear exam notifications', e))
 }
 
 export function examStart(e: Pick<ExamScheduleEntry, 'date' | 'startTime'>): Date {
@@ -93,6 +126,35 @@ export function formatExamWhen(e: Pick<ExamScheduleEntry, 'date' | 'startTime' |
   const day = s.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const t = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
   return `${day} · ${t(s)} – ${t(examEnd(e))}`
+}
+
+/**
+ * A paper's bookings: by `examId`, else — when a booking's paper was never
+ * picked or no longer exists — by title, matched as loosely as the exam modal does.
+ */
+export function schedulesFor(
+  entries: ExamScheduleEntry[], courseId: string, papers: Pick<Exam, 'id'>[],
+  target: { examId?: string; title: string },
+): ExamScheduleEntry[] {
+  const direct = target.examId ? entries.filter((e) => e.examId === target.examId) : []
+  if (direct.length > 0) return direct
+  const want = normTopicTitle(target.title)
+  return want === '' ? [] : unmatchedSchedules(entries, courseId, papers)
+    .filter((e) => [e.examTitle, ...e.examTitle.split(' · ')].some((t) => normTopicTitle(t) === want))
+}
+
+/** A subject's bookings that don't point at any paper it has. */
+export function unmatchedSchedules(entries: ExamScheduleEntry[], courseId: string, papers: Pick<Exam, 'id'>[]): ExamScheduleEntry[] {
+  return entries.filter((e) => e.courseId === courseId && !papers.some((p) => p.id === e.examId))
+}
+
+/** "Scheduled (opens at …)" before the start, "Open now" during the slot. */
+export function scheduleBadge(e: ExamScheduleEntry, now: Date = new Date()): string {
+  const s = examStart(e)
+  if (s <= now) return now < examEnd(e) ? 'Open now' : 'Finished'
+  const time = s.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const day = e.date === localDateStr(now) ? '' : `${s.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, `
+  return `Scheduled (opens at ${day}${time})`
 }
 
 export type ExamAvailability =

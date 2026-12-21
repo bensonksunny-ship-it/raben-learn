@@ -88,6 +88,16 @@ service cloud.firestore {
       allow write: if canScheduleExams();
     }
 
+    // In-app messages to one student. Staff who can schedule exams write them;
+    // the student reads their own and may only flip `read`.
+    match /notifications/{id} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || canScheduleExams());
+      allow create, delete: if canScheduleExams();
+      allow update: if canScheduleExams()
+        || (isSignedIn() && resource.data.userId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
+    }
+
     // Staff opening one paper for one student ("{examId}_{studentId}") — the doc
     // existing means open. The student may delete their own once they've sat it.
     match /exam_access/{id} {

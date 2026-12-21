@@ -9,6 +9,7 @@ import { mapCourseDoc } from '../../lib/courses'
 import type { Course } from '../../types'
 import { OwlMascot } from '../../components/manager/OwlMascot'
 import { NavCard } from '../../components/manager/NavCard'
+import { NotificationBell } from '../../components/NotificationBell'
 // Statically imported, not lazy — App.tsx already bundles it eagerly for its own
 // /student/planner route, so a lazy() wrapper here would just be dead weight
 // (same JS, no later chunk fetch to defer).
@@ -265,6 +266,7 @@ export function StudentDashboard() {
       <div className="panel" style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', marginBottom: '1.5rem', flexWrap: 'wrap', borderRadius: 'calc(var(--radius) + 10px)' }}>
         <OwlMascot size={108} />
         <h1 style={{ margin: 0 }}>Welcome back, {firstName}</h1>
+        {uid && <NotificationBell uid={uid} />}
       </div>
 
       {showApplicationBanner && (

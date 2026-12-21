@@ -312,6 +312,12 @@ export interface ExamQuestionItem {
   text: string
   options?: string[]         // mcq only, always 4
   correctAnswer?: string     // mcq only — must match one of options exactly
+  /** Written only — overrides the section's marksPerQuestion for this question. */
+  marks?: number
+  /** Written only — model answer, printed only on the "With Answer Key" copy. */
+  answer?: string
+  /** Written only — ruled answer lines on the printed paper (default from marks). */
+  lines?: number
 }
 
 export interface ExamAttachment {
@@ -341,6 +347,8 @@ export interface Exam {
   isActive: boolean          // mcq only — students can see and start it
   /** An uploaded printable paper (PDF / Word / image) — written papers can be just this. */
   attachment?: ExamAttachment | null
+  /** Written papers — general instructions printed under the header. */
+  instructions?: string
   createdBy: string          // uid
   updatedAt?: unknown
 }

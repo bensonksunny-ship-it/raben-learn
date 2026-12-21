@@ -1699,7 +1699,6 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 /* --s = desktop zoom (matches HOUSE_ZOOM in ExamSchedulePage); --fit (per house, inline) shrinks a too-tall house. */
 .ej-level { position: absolute; z-index: 10; transform: translate(-50%, -100%) scale(calc(var(--s, 1) * var(--fit, 1))); transform-origin: 50% 100%; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: 190px; }
 .ej-level.wide { width: 260px; }
-.ej-level.locked { filter: grayscale(0.55) brightness(1.05); }
 @media (min-width: 1000px) {
   .ej-path-outer { --s: 1.3; }
   .ej-decor .ej-tree { transform: scale(1.3); transform-origin: 50% 100%; }
@@ -1707,60 +1706,7 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 
 .ej-flag { font-size: 1.4rem; animation: ej-flag-bob 1.6s ease-in-out infinite; }
 @keyframes ej-flag-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-
-.ej-plot { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; padding-bottom: 6px; }
-
-/* the house — Topic Exam floors under a Main Exam dome roof, all rounded */
-.ej-roof-cap { display: block; margin-bottom: -5px; pointer-events: auto; }
-.ej-building { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 124px; }
-.ej-building.disabled { filter: grayscale(1) contrast(0.6) brightness(1.2); }
-.ej-building.disabled .ej-floor { cursor: default; pointer-events: none; }
-.ej-building.built { filter: drop-shadow(0 10px 12px rgba(60, 30, 10, 0.3)); }
-
-/* blueprint (unfinished) vs painted (finished) */
-.ej-roof { width: 128px; height: 62px; display: block; overflow: visible; }
-.ej-roof.built { animation: ej-cap 0.6s ease-out; }
 @keyframes ej-cap { 0% { transform: translateY(-10px); opacity: 0.4; } 70% { transform: translateY(2px); } 100% { transform: translateY(0); opacity: 1; } }
-.ej-roof-shape { fill: #e8f2fd; stroke: #5b8fd1; stroke-width: 2; stroke-dasharray: none; stroke-linejoin: round; }
-.ej-roof-trim, .ej-roof-mullion { fill: none; stroke: #8fb4e3; stroke-width: 1.4; stroke-dasharray: none; stroke-linecap: round; }
-.ej-roof-window { fill: none; stroke: #8fb4e3; stroke-width: 1.5; stroke-dasharray: none; }
-.ej-chimney rect { fill: #e8f2fd; stroke: #5b8fd1; stroke-width: 1.5; stroke-dasharray: none; }
-.ej-roof.built .ej-roof-shape { fill: #e2553f; stroke: #a8321f; stroke-dasharray: none; }
-.ej-roof.built .ej-roof-trim { stroke: #ffb199; stroke-width: 2; stroke-dasharray: none; }
-.ej-roof.built .ej-roof-window { fill: #fff59d; stroke: #7a2414; stroke-width: 2; stroke-dasharray: none; filter: drop-shadow(0 0 4px rgba(255,235,59,0.95)); }
-.ej-roof.built .ej-roof-mullion { stroke: #7a2414; stroke-dasharray: none; }
-.ej-roof.built .ej-chimney rect { fill: #b85c38; stroke: #7a3a20; stroke-dasharray: none; }
-.ej-roof.built .ej-chimney .ej-chimney-cap { fill: #5d4037; }
-.ej-smoke circle { fill: rgba(255,255,255,0.75); animation: ej-smoke 2.6s ease-out infinite; }
-.ej-smoke circle:nth-child(2) { animation-delay: 1.3s; }
-@keyframes ej-smoke { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 0.85; } 100% { opacity: 0; transform: translateY(-10px); } }
-
-.ej-walls { position: relative; box-sizing: border-box; width: 124px; display: flex; flex-direction: column; padding: 0 0 26px; overflow: hidden; border-radius: 18px 18px 6px 6px; border: 2px solid #5b8fd1; background: linear-gradient(180deg, #f6f9fd, #eaf1fa); }
-.ej-walls.painted { border: 2px solid #c9a27a; background: radial-gradient(rgba(140,100,60,0.06) 1px, transparent 1.5px) 0 0 / 5px 5px, linear-gradient(180deg, #fbf4e8, #f1e2c9); box-shadow: inset 0 -3px 0 #b08a62; }
-/* scaffolding poles while the floors are still going up */
-.ej-walls.scaffold::before, .ej-walls.scaffold::after { content: ''; position: absolute; top: -2px; bottom: -2px; width: 6px; background: repeating-linear-gradient(180deg, #f59e0b 0 3px, transparent 3px 16px), linear-gradient(90deg, #a16207 0 2px, transparent 2px 4px, #a16207 4px 6px); }
-.ej-walls.scaffold::before { left: -9px; }
-.ej-walls.scaffold::after { right: -9px; }
-
-.ej-floor { position: relative; box-sizing: border-box; overflow: hidden; width: 100%; display: flex; flex-direction: row; align-items: flex-end; gap: 4px; padding: 7px 5px 0; border: none; border-bottom: 3px solid #b9d0ee; border-radius: 0; background: transparent; font: inherit; cursor: pointer; transition: filter 0.15s; }
-.ej-floor:disabled { cursor: default; }
-.ej-floor-windows { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; gap: 8px 3px; padding-bottom: 8px; }
-.ej-floor > :not(.ej-floor-fill) { position: relative; z-index: 1; }
-.ej-floor-fill { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; background: radial-gradient(rgba(0,0,0,0.045) 1px, transparent 1.5px) 0 0 / 4px 4px, linear-gradient(180deg, color-mix(in srgb, var(--floor, #ffb74d) 38%, #fff8ee), color-mix(in srgb, var(--floor, #ffb74d) 52%, #f6e6cf)); transition: height 0.7s cubic-bezier(.2,.8,.3,1.1); }
-.ej-floor:hover, .ej-floor:focus-visible { filter: brightness(1.06); outline: none; box-shadow: inset 0 0 0 2px rgba(29,78,216,0.55); }
-.ej-floor.built { border-bottom-color: color-mix(in srgb, var(--floor, #ffb74d) 45%, #8a6a4a); }
-.ej-floor:first-child { padding-top: 10px; }
-.ej-window { position: relative; flex-shrink: 0; width: 12px; height: 16px; padding: 0; font: inherit; border-radius: 6px 6px 1px 1px; border: 1.5px solid #8fb4e3; background: rgba(255,255,255,0.55); cursor: pointer; transition: transform 0.12s; }
-.ej-walls.painted .ej-window:not(.lit), .ej-floor.built .ej-window:not(.lit) { border: 2px solid #fff; background: linear-gradient(160deg, #c9dbee, #7f9ab8); box-shadow: 0 1px 0 rgba(0,0,0,0.15); }
-.ej-window:not(:disabled):hover, .ej-window:focus-visible { transform: scale(1.3); outline: none; z-index: 2; }
-.ej-window.lit { border: 2px solid #fff; background: linear-gradient(90deg, transparent 44%, rgba(255,255,255,0.95) 44% 56%, transparent 56%), linear-gradient(180deg, transparent 46%, rgba(255,255,255,0.95) 46% 56%, transparent 56%), radial-gradient(circle at 45% 35%, #fffbe6, #ffd36b 70%, #f4b63f); box-shadow: 0 0 7px rgba(255,200,80,0.85), 0 1px 0 rgba(0,0,0,0.2); }
-.ej-window.lit::after { content: ''; position: absolute; left: -3px; right: -3px; bottom: -6px; height: 4px; border-radius: 1px; background: radial-gradient(circle, #e85d75 0 1.4px, transparent 1.8px) 0 -1.5px / 4px 4px, linear-gradient(#7a5236, #5d3c26); }
-.ej-door { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 20px; height: 22px; border-radius: 11px 11px 0 0; border: 1.5px solid #5b8fd1; border-bottom: none; }
-.ej-walls.painted .ej-door { border: 2px solid #5d3a1a; border-bottom: none; background: repeating-linear-gradient(90deg, transparent 0 4px, rgba(0,0,0,0.15) 4px 5px), linear-gradient(180deg, #b7773f, #8a5426); }
-.ej-walls.painted .ej-door::after { content: ''; position: absolute; right: 4px; top: 11px; width: 3px; height: 3px; border-radius: 50%; background: #ffd54f; }
-
-/* lawn under each house */
-.ej-lawn { position: absolute; z-index: 1; left: 50%; bottom: -8px; transform: translateX(-50%); width: 170px; height: 26px; border-radius: 50%; background: radial-gradient(ellipse at center, #5fa85a, rgba(95,168,90,0) 72%); }
 
 @media (max-width: 480px) {
   .ej-sign-board { font-size: 0.62rem; padding: 0.15rem 0.4rem; }
@@ -1915,11 +1861,6 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .qp-paper-select { width: auto; max-width: 100%; align-self: flex-start; }
 
 /* finished parts — eaves, star finial, nameplate tick, complete-house sparkle */
-.ej-roof-eave { fill: #fde7d4; stroke: #a8321f; stroke-width: 1; }
-.ej-roof-star { fill: #ffd54f; stroke: #e0a100; stroke-width: 1; filter: drop-shadow(0 0 3px rgba(255,213,79,0.9)); }
-.ej-walls.door-built .ej-door { border: 2px solid #5d3a1a; border-bottom: none; background: repeating-linear-gradient(90deg, transparent 0 4px, rgba(0,0,0,0.15) 4px 5px), linear-gradient(180deg, #b7773f, #8a5426); }
-.ej-walls.door-built .ej-door::after { content: ''; position: absolute; right: 4px; top: 11px; width: 3px; height: 3px; border-radius: 50%; background: #ffd54f; }
-.ej-level.complete .ej-building { filter: drop-shadow(0 0 14px rgba(255, 214, 79, 0.85)) drop-shadow(0 10px 12px rgba(60, 30, 10, 0.3)); }
 .ej-sparkles { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .ej-sparkles i { position: absolute; width: 12px; height: 12px; background: #fff59d; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: ej-sparkle 2.4s ease-in-out infinite; }
 .ej-sparkles i:nth-child(1) { left: 8%; top: 22%; }
@@ -1928,37 +1869,12 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .ej-sparkles i:nth-child(4) { right: 12%; top: 74%; animation-delay: 1.8s; width: 9px; height: 9px; }
 @keyframes ej-sparkle { 0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
 
-.ej-roof-light { fill: #e8f2fd; stroke: #7aa5dc; stroke-width: 1; }
-.ej-roof-light.on { fill: #fff59d; stroke: #fff; stroke-width: 1.2; stroke-dasharray: none; filter: drop-shadow(0 0 2.5px rgba(255,235,59,0.95)); }
-
-.ej-floor.main-done { border-bottom-color: #e2a400; box-shadow: inset 0 2px 0 rgba(255,214,79,0.55); }
-/* each floor's own door — that subject's Main Exam */
-.ej-floor-door { position: relative; flex-shrink: 0; width: 14px; height: 24px; padding: 0; font: inherit; border: 1.5px solid #8fb4e3; border-bottom: none; border-radius: 7px 7px 0 0; background: rgba(255,255,255,0.55); cursor: pointer; transition: transform 0.12s, box-shadow 0.2s; transform-origin: 50% 100%; }
-.ej-floor-door:not(:disabled):hover, .ej-floor-door:focus-visible { transform: scale(1.2); outline: none; box-shadow: 0 0 0 2px rgba(29,78,216,0.55); }
-.ej-floor-door:disabled { cursor: default; }
-.ej-walls.painted .ej-floor-door:not(.done), .ej-floor.built .ej-floor-door:not(.done) { border: 2px solid #fff; border-bottom: none; background: linear-gradient(180deg, #c9d4df, #9aa9b8); }
-.ej-floor-door.done { border: 2px solid #5d3a1a; border-bottom: none; background: repeating-linear-gradient(90deg, transparent 0 3px, rgba(0,0,0,0.16) 3px 4px), linear-gradient(180deg, #a8652f, #7a4520); box-shadow: 0 0 6px rgba(255,196,0,0.5); }
-.ej-floor-door.done::before { content: ''; position: absolute; top: 1px; left: 1px; right: 1px; height: 6px; border-radius: 5px 5px 1px 1px; background: radial-gradient(circle at 50% 70%, #fffbe6, #ffcf5c); }
-.ej-floor-door.done::after { content: ''; position: absolute; right: 2px; top: 12px; width: 2.5px; height: 2.5px; border-radius: 50%; background: #ffd54f; }
-
 /* hover label for a door / window / floor */
 .ej-tip { position: absolute; z-index: 40; transform: translate(-50%, calc(-100% - 8px)); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0.35rem 0.6rem; border-radius: 10px; background: #1e293b; color: #fff; font-size: 0.74rem; line-height: 1.25; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 16px rgba(0,0,0,0.25); }
 .ej-tip::after { content: ''; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-bottom: none; border-top-color: #1e293b; }
 .ej-tip span { opacity: 0.85; font-size: 0.7rem; }
 
 /* Wide house — many subjects: floors in a 2-column grid, tighter windows */
-.ej-building.wide { width: 236px; }
-.ej-building.wide .ej-roof { width: 244px; height: 66px; }
-.ej-building.wide ~ .ej-lawn, .ej-level.wide .ej-lawn { width: 290px; }
-.ej-walls.wide { width: 236px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
-.ej-walls.wide .ej-floor { padding: 5px 4px 0; gap: 3px; }
-.ej-walls.wide .ej-floor:nth-child(even) { border-left: 2px solid rgba(91,143,209,0.35); }
-.ej-walls.wide.odd .ej-floor:first-child { grid-column: 1 / -1; }
-.ej-walls.wide.odd .ej-floor:nth-child(even) { border-left: none; }
-.ej-walls.wide.odd .ej-floor:nth-child(odd):not(:first-child) { border-left: 2px solid rgba(91,143,209,0.35); }
-.ej-walls.wide .ej-floor-windows { gap: 6px 3px; padding-bottom: 6px; }
-.ej-walls.wide .ej-window { width: 10px; height: 13px; }
-.ej-walls.wide .ej-floor-door { width: 12px; height: 20px; }
 .qp-entry-chip { border: 1px solid var(--border); background: var(--surface-soft, #f6f7fb); color: var(--text); border-radius: 99px; padding: 0.25rem 0.7rem; font: inherit; font-size: 0.78rem; cursor: pointer; white-space: nowrap; }
 .qp-entry-chip:hover { border-color: var(--primary, #4f6bed); }
 
@@ -1985,7 +1901,6 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .ej-lamp-glow { filter: drop-shadow(0 0 4px rgba(255,235,59,0.95)); }
 
 /* ── house beside the road: driveway, overgrown / cleaned yard, the student ── */
-.ej-lawn { display: none; }
 .ej-sign.centre { transform: translateX(-50%); z-index: 12; }
 .ej-car { transition: none; z-index: 9; }
 
@@ -1995,6 +1910,7 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .ej-drive.clean { background: repeating-linear-gradient(90deg, #e0d6cc 0 13px, #b9a99a 13px 15px), #e0d6cc; box-shadow: inset 0 1px 0 #f3ede6, inset 0 -2px 0 #a89585; }
 
 .ej-yard { position: absolute; width: 240px; height: 100px; transform: translate(-50%, -70%) scale(calc(var(--s, 1) * var(--flip, 1)), var(--s, 1)); transform-origin: 50% 70%; pointer-events: none; }
+.ej-yard.wide { width: 306px; }
 .ej-yard.back { z-index: 2; }
 .ej-yard.front { z-index: 11; }
 .ej-yard-dirt, .ej-yard-lawn { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; border-radius: 50%; }
@@ -2010,10 +1926,6 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .ej-yard.clean .ej-tall { transform: translate(-50%, -100%) scaleY(0.3); }
 .ej-yard.clean .ej-tall path { fill: #5fa853; }
 
-.ej-mound { position: absolute; width: 30px; height: 13px; transform: translate(-50%, -50%); border-radius: 50% 50% 35% 35%; background: radial-gradient(circle at 40% 30%, #a98563, #7a5a3c); box-shadow: 0 2px 0 rgba(0,0,0,0.15); transition: opacity 0.6s, transform 0.6s; }
-.ej-yard.clean .ej-mound { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
-.ej-weeds { position: absolute; transform: translate(-50%, 0); transform-origin: 50% 100%; filter: saturate(0.55) brightness(0.8) hue-rotate(-15deg); transition: opacity 0.7s, transform 0.7s; }
-.ej-yard.clean .ej-weeds { opacity: 0; transform: translate(-50%, 0) scale(0.2); }
 
 .ej-yard-fence { position: absolute; top: 46px; width: 46px; height: 14px; opacity: 0; transition: opacity 0.6s 1.3s;
   background: linear-gradient(#fff, #fff) 0 4px / 100% 2px no-repeat, linear-gradient(#fff, #fff) 0 9px / 100% 2px no-repeat, repeating-linear-gradient(90deg, #fff 0 4px, transparent 4px 9px);
@@ -2084,115 +1996,13 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .ej-car-grill { fill: #fbc02d; }
 .ej-car-light { fill: #fff59d; }
 
-/* Farmhouse: plank siding, chunky outlines */
-.ej-walls { border: 2.5px solid #6d4c2f; border-radius: 14px 14px 6px 6px; background:
-  repeating-linear-gradient(180deg, rgba(140,100,60,0.0) 0 9px, rgba(140,100,60,0.22) 9px 10px),
-  linear-gradient(180deg, #fbf6ea, #efe3c8); }
-.ej-walls:not(.painted) { border-style: solid; border-color: #a67c52; background:
-  repeating-linear-gradient(180deg, transparent 0 9px, rgba(166,124,82,0.25) 9px 10px),
-  linear-gradient(180deg, rgba(255,248,230,0.85), rgba(244,228,196,0.85)); }
-.ej-walls.painted { border: 2.5px solid #5d3a1a; background:
-  repeating-linear-gradient(180deg, transparent 0 9px, rgba(90,40,20,0.22) 9px 10px),
-  linear-gradient(180deg, #d9534a, #b83b32); box-shadow: inset 0 -4px 0 rgba(60,20,10,0.35), inset 3px 0 0 rgba(255,255,255,0.12); }
-.ej-floor { border-bottom: 3px solid #8a6a4a; }
-.ej-walls.painted .ej-floor { border-bottom-color: #f3e3c8; }
-.ej-walls.wide .ej-floor:nth-child(even), .ej-walls.wide.odd .ej-floor:nth-child(odd):not(:first-child) { border-left-color: #8a6a4a; }
-.ej-floor-fill { background:
-  repeating-linear-gradient(180deg, transparent 0 9px, rgba(0,0,0,0.08) 9px 10px),
-  linear-gradient(180deg, color-mix(in srgb, var(--floor, #ffb74d) 55%, #fff4dc), color-mix(in srgb, var(--floor, #ffb74d) 75%, #d9b98a)); }
-.ej-window { border: 2px solid #fffaf0; background: linear-gradient(160deg, #cfe8ff, #7fb2e0); box-shadow: 0 0 0 1.2px #6d4c2f; border-radius: 4px 4px 2px 2px; }
-.ej-floor-door { border: 2px solid #6d4c2f; border-bottom: none; background: linear-gradient(180deg, #e9d3b0, #cfae80); }
-.ej-door { border: 2.5px solid #5d3a1a; border-bottom: none; background: repeating-linear-gradient(90deg, transparent 0 4px, rgba(0,0,0,0.15) 4px 5px), linear-gradient(180deg, #c58a4a, #92592a); }
-
-/* Barn-red shingle roof when built; pale timber frame while it's going up */
-.ej-roof-shape { fill: #f6ead2; stroke: #a67c52; stroke-width: 2.2; stroke-dasharray: none; }
-.ej-roof-trim, .ej-roof-mullion, .ej-roof-window { stroke: #c9a27a; }
-.ej-chimney rect { fill: #f6ead2; stroke: #a67c52; }
-.ej-roof.built .ej-roof-shape { fill: #c0392b; stroke: #5d1a12; stroke-width: 2.8; stroke-dasharray: none; }
-.ej-roof.built .ej-chimney rect { fill: #a0522d; stroke: #4a2310; stroke-width: 1.8; }
-.ej-roof-light { fill: #f6ead2; stroke: #a67c52; }
-
 /* Ground under each house: a little dirt yard ringed with grass */
-.ej-lawn { height: 30px; background:
-  radial-gradient(ellipse at center, #c9955c 0 38%, rgba(201,149,92,0) 40%),
-  radial-gradient(ellipse at center, #5fa83a 0 60%, rgba(95,168,58,0) 72%); }
-
-.ej-building.built, .ej-building { filter: drop-shadow(0 8px 6px rgba(50,30,10,0.28)); }
 .ej-decor, .ej-scenery { filter: drop-shadow(0 3px 2px rgba(30,60,10,0.25)); }
 
 /* Wooden tooltip */
 .ej-tip { background: #fff8e6; color: #4e2f12; border: 2px solid #8a5a2b; box-shadow: 0 3px 0 #8a5a2b, 0 8px 14px rgba(0,0,0,0.2); }
 .ej-tip span { color: #7a5230; }
 
-/* ── Run-down & overgrown: un-uploaded / unfinished parts look broken and wild; done parts are repaired ── */
-.ej-walls:not(.painted) {
-  border: 2.5px solid #7b6a55; border-radius: 15px 10px 6px 4px;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='40'%3E%3Cpath d='M8 2 L12 10 L9 16 L15 24 L13 32 L16 38' stroke='%235b4a3a' stroke-width='1.2' fill='none'/%3E%3Cpath d='M12 10 L18 12' stroke='%235b4a3a' stroke-width='0.9' fill='none'/%3E%3Cpath d='M44 6 L40 12 L46 18 L43 24' stroke='%235b4a3a' stroke-width='1' fill='none'/%3E%3C/svg%3E") 4px 30px / 60px 40px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='16'%3E%3CclipPath id='c'%3E%3Cpath d='M2 4 L10 1 L22 3 L25 10 L18 15 L5 14 Z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='26' height='16' fill='%23a0522d'/%3E%3Cpath d='M0 6 H26 M0 11 H26 M8 0 V6 M17 0 V6 M4 6 V11 M13 6 V11 M21 6 V11 M9 11 V16 M18 11 V16' stroke='%23d9c7a8' stroke-width='0.9'/%3E%3C/g%3E%3C/svg%3E") 78% 34% / 26px 16px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='16'%3E%3CclipPath id='c'%3E%3Cpath d='M3 2 L15 0 L24 5 L21 13 L8 15 L1 9 Z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='26' height='16' fill='%239b4f2c'/%3E%3Cpath d='M0 5 H26 M0 10 H26 M6 0 V5 M15 0 V5 M10 5 V10 M19 5 V10 M5 10 V16 M14 10 V16' stroke='%23d9c7a8' stroke-width='0.9'/%3E%3C/g%3E%3C/svg%3E") 12% 82% / 22px 14px no-repeat,
-    radial-gradient(rgba(60,50,40,0.1) 1px, transparent 1.5px) 0 0 / 5px 5px,
-    linear-gradient(180deg, #c9bda8, #a89a84);
-  clip-path: polygon(0 4%, 5% 0, 38% 0, 41% 1.5%, 45% 0, 100% 0, 100% 34%, 98.5% 37%, 100% 41%, 100% 100%, 0 100%, 0 72%, 1.8% 69%, 0 65%);
-}
-/* weeds creeping up the walls of an unfinished house */
-.ej-walls.scaffold::before, .ej-walls.scaffold::after {
-  content: ''; position: absolute; z-index: 2; top: auto; bottom: 0; width: 13px; height: 58%; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='22'%3E%3Cpath d='M4 22 Q6 11 3 0' stroke='%23556b2f' stroke-width='1.6' fill='none'/%3E%3Cpath d='M5 15 Q11 13 12 8 Q7 9 5 15Z' fill='%236b8e23'/%3E%3Cpath d='M3 7 Q-2 5 1 0 Q4 3 3 7Z' fill='%234a6b2a'/%3E%3C/svg%3E") 0 0 / 13px 22px repeat-y;
-}
-.ej-walls.scaffold::before { left: 0; }
-.ej-walls.scaffold::after { right: 0; transform: scaleX(-1); height: 42%; }
-
-/* each unfinished floor: cracks in its run-down part, wild grass along its bottom edge (fades as it's repaired) */
-.ej-floor:not(.built)::before {
-  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0.85;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='34'%3E%3Cpath d='M6 0 L10 7 L7 12 L12 19 L10 26' stroke='%235b4a3a' stroke-width='1.1' fill='none'/%3E%3Cpath d='M10 7 L15 9' stroke='%235b4a3a' stroke-width='0.8' fill='none'/%3E%3C/svg%3E") 62% 0 / 50px 34px no-repeat;
-}
-.ej-floor:not(.built):nth-child(2n)::before { background-position: 18% 2px; }
-.ej-floor:not(.built):nth-child(3n)::before { background-position: 88% 4px; }
-.ej-floor::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 12px; z-index: 2; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 12 L2 4 L4 12 L6 1 L8 12 L10 5 L12 12 L14 0 L16 12 L18 6 L20 12 L22 2 L24 12 Z' fill='%23556b2f'/%3E%3Cpath d='M3 12 L5 6 L7 12 L11 3 L13 12 L17 4 L19 12 L23 7 L24 12 Z' fill='%236b8e23'/%3E%3C/svg%3E") 0 100% / 24px 12px repeat-x;
-  opacity: var(--wild, 0); transform: scaleY(calc(0.5 + var(--wild, 0) * 0.8)); transform-origin: 50% 100%; transition: opacity 0.6s, transform 0.6s;
-}
-
-/* topic windows not done: cracked grey glass, tilted frames */
-.ej-window:not(.lit) {
-  border-color: #a39686; box-shadow: 0 0 0 1.2px #6d5d4b; transform: rotate(-4deg);
-  background: linear-gradient(118deg, transparent 44%, rgba(30,30,30,0.55) 45% 48%, transparent 49%), linear-gradient(62deg, transparent 58%, rgba(30,30,30,0.45) 59% 61%, transparent 62%), linear-gradient(160deg, #9aa5ab, #66727a);
-}
-.ej-window:not(.lit):nth-child(3n) { transform: rotate(5deg) translateY(1px); }
-.ej-window:not(.lit):nth-child(4n+1) { transform: rotate(-1deg); border-radius: 4px 7px 1px 2px; }
-.ej-window:not(.lit):not(:disabled):hover, .ej-window:not(.lit):focus-visible { transform: scale(1.3); }
-
-/* Main Exam door not done: boarded up */
-.ej-walls .ej-floor .ej-floor-door:not(.done) {
-  border: 2px solid #5a4a39; border-bottom: none;
-  background: linear-gradient(35deg, transparent 38%, #a3896a 38% 54%, transparent 54%), linear-gradient(-35deg, transparent 42%, #8d7355 42% 58%, transparent 58%), repeating-linear-gradient(90deg, #6e5c49 0 3px, #5f4f3e 3px 4px);
-}
-
-/* roof not done: weathered, missing tiles, cracked, tilted chimney cap */
-.ej-roof:not(.built) .ej-roof-shape { fill: #a8998a; stroke: #6f5f4c; }
-.ej-roof:not(.built) .ej-roof-trim { stroke: #7d6d5a; }
-.ej-roof:not(.built) .ej-roof-window { fill: #6f6a63; stroke: #5a4d3f; }
-.ej-roof:not(.built) .ej-roof-mullion { stroke: #3e342b; }
-.ej-roof:not(.built) .ej-chimney rect { fill: #9e8f7e; stroke: #6f5f4c; }
-.ej-roof:not(.built) .ej-chimney .ej-chimney-cap { transform-box: fill-box; transform-origin: 0 100%; transform: rotate(-14deg); }
-.ej-roof-ruin .hole { fill: #3e342b; }
-.ej-roof-ruin .crack { stroke: #3e342b; stroke-width: 1.3; fill: none; stroke-linejoin: round; }
-
-/* yard: no dirt — rough wild grass ground and tall, uneven, uncut grass (olive / moss / forest) */
-.ej-yard-dirt { background: radial-gradient(circle at 25% 45%, rgba(40,60,20,0.35) 0 3px, transparent 4px) 0 0 / 22px 14px, radial-gradient(ellipse at center, #6a8238 0 52%, #57712e 66%, rgba(87,113,46,0) 72%); }
-.ej-mound { display: none; }
-.ej-tall { width: 22px; height: calc(32px * var(--h, 1)); }
-.ej-tall.v0 path { fill: #6b8e23; }
-.ej-tall.v0 path:nth-child(2n) { fill: #556b2f; }
-.ej-tall.v1 path { fill: #4a7a2c; }
-.ej-tall.v1 path:nth-child(2n) { fill: #8a9a3a; }
-.ej-tall.v2 path { fill: #2e6b30; }
-.ej-tall.v2 path:nth-child(3n) { fill: #7d8f2e; }
-.ej-yard.clean .ej-tall { transform: translate(-50%, -100%) scaleY(0.26); }
-.ej-yard.clean .ej-tall path:nth-child(n) { fill: #5fa853; }
 /* Exam List — airy 3-column tables (SL · Exam · Status) */
 .el-group { margin-bottom: 1.5rem; padding: 1.4rem 1.6rem; }
 .el-group-head { margin-bottom: 0.9rem; }
@@ -2257,36 +2067,14 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .eu-notice { color: #047857; font-size: 0.85rem; font-weight: 600; }
 @media (max-width: 720px) { .eu-split, .eu-mq-opts, .eu-pq-opts { grid-template-columns: 1fr; } .eu-textarea { min-height: 200px; } }
 
-/* ── Restoration: topic windows light up one by one; a Main Exam paints its whole floor; all Main Exams restore the house ── */
-/* floor not yet painted: topics only warm it a little (muted tint) */
-.ej-floor:not(.main-done) .ej-floor-fill { background: radial-gradient(rgba(0,0,0,0.05) 1px, transparent 1.5px) 0 0 / 4px 4px, linear-gradient(180deg, color-mix(in srgb, var(--floor, #ffb74d) 30%, #c4b8a4), color-mix(in srgb, var(--floor, #ffb74d) 40%, #b3a690)); }
-/* floor painted (its Main Exam is done): rich colour, crisp trim, no cracks, no grass */
-.ej-floor.main-done .ej-floor-fill { background: radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1.5px) 0 0 / 4px 4px, linear-gradient(180deg, color-mix(in srgb, var(--floor, #ffb74d) 55%, #fffaf0), color-mix(in srgb, var(--floor, #ffb74d) 80%, #fff3e0)); box-shadow: inset 0 2px 0 rgba(255,255,255,0.7); }
-.ej-floor.main-done { border-bottom: 3px solid #fffaf0; }
-.ej-floor:not(.built)::before { display: none; }
-.ej-floor:not(.main-done)::before { display: block; content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0.85;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='34'%3E%3Cpath d='M6 0 L10 7 L7 12 L12 19 L10 26' stroke='%235b4a3a' stroke-width='1.1' fill='none'/%3E%3Cpath d='M10 7 L15 9' stroke='%235b4a3a' stroke-width='0.8' fill='none'/%3E%3C/svg%3E") 62% 0 / 50px 34px no-repeat; }
-.ej-floor:not(.main-done):nth-child(2n)::before { background-position: 18% 2px; }
-.ej-floor:not(.main-done):nth-child(3n)::before { background-position: 88% 4px; }
-.ej-floor.main-done::after { opacity: 0; }
-
-/* vines creeping over each window still waiting for its topic — cleared when it lights up */
-.ej-window:not(.lit)::before { content: ''; position: absolute; left: -3px; bottom: -3px; width: 11px; height: 13px; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='13'%3E%3Cpath d='M1 13 Q3 7 8 2' stroke='%23556b2f' stroke-width='1.3' fill='none'/%3E%3Cpath d='M3 9 Q0 6 2 4 Q5 6 3 9Z' fill='%236b8e23'/%3E%3Cpath d='M6 5 Q9 6 10 3 Q7 1 6 5Z' fill='%234a7a2c'/%3E%3C/svg%3E") 0 0 / 11px 13px no-repeat; }
-.ej-window.lit { border-color: #fffaf0; box-shadow: 0 0 0 1.2px #8a5a2b, 0 0 8px rgba(255,200,80,0.85); }
-
-/* whole house restored: warm painted facade, no grey stone anywhere */
-.ej-walls.painted { border: 2.5px solid #b5651d; clip-path: none; border-radius: 15px 15px 6px 6px;
-  background: radial-gradient(rgba(255,255,255,0.1) 1px, transparent 1.5px) 0 0 / 5px 5px, linear-gradient(180deg, #fff1dc, #ffe0b8); }
-.ej-walls.painted::before, .ej-walls.painted::after { display: none; }
-.ej-roof.built .ej-roof-shape { fill: #e8573d; stroke: #9c2f1c; }
-.ej-roof.built .ej-chimney rect { fill: #d9764a; stroke: #8a3b1c; }
-.ej-roof.built .ej-chimney .ej-chimney-cap { fill: #6d3b23; transform: none; }
-.ej-walls.door-built .ej-door { border-color: #6d3b23; background: radial-gradient(circle at 50% 18%, #ffe9a8 0 4px, transparent 4.5px), repeating-linear-gradient(90deg, transparent 0 4px, rgba(0,0,0,0.14) 4px 5px), linear-gradient(180deg, #c97a3d, #9c5a28); }
-/* a painted floor has no broken windows — unfinished topics show clean, unlit glass */
-.ej-floor.main-done .ej-window:not(.lit) { transform: none; border: 2px solid #fffaf0; border-radius: 5px 5px 1px 1px; box-shadow: 0 0 0 1.2px #8a5a2b; background: linear-gradient(90deg, transparent 44%, rgba(255,255,255,0.8) 44% 56%, transparent 56%), linear-gradient(160deg, #cfe8ff, #8bbbe6); }
-.ej-floor.main-done .ej-window:not(.lit)::before { display: none; }
-.ej-floor.main-done .ej-window:not(.lit):not(:disabled):hover { transform: scale(1.3); }
+/* garden: a soft lawn from the start; arriving mows the tufts and brings out the flowers and fence */
+.ej-yard-dirt { background: radial-gradient(ellipse at center, #8fd06a 0 56%, #7cc159 67%, rgba(124, 193, 89, 0) 72%); }
+.ej-tall { width: 15px; height: calc(13px * var(--h, 1)); }
+.ej-tall path { fill: #5fae49; }
+.ej-tall path:nth-child(2n) { fill: #7cc75c; }
+.ej-yard.clean .ej-tall { transform: translate(-50%, -100%) scaleY(0.35); }
+.ej-yard.clean .ej-tall path:nth-child(n) { fill: #69b957; }
+.ej-drive { background: #e9d9b8; box-shadow: inset 0 1px 0 #f6ecd6, inset 0 -2px 0 #cdb88f; }
 
 /* Exam List rows — status by colour only (green = uploaded, rose = not yet); whole row opens the paper */
 .el-table { min-width: 0; }
@@ -2315,6 +2103,10 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .eu-set.active { border-color: var(--primary, #4f6bed); background: #eef2ff; color: var(--primary, #4f6bed); }
 .eu-set.add { border-style: dashed; color: var(--muted, #6b7280); font-weight: 600; }
 .eu-set.add:hover { border-color: var(--primary, #4f6bed); color: var(--primary, #4f6bed); }
+.eu-set-add { position: relative; width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1.5px dashed var(--border); background: var(--surface); color: var(--muted, #6b7280); font: inherit; font-size: 1.6rem; font-weight: 700; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.eu-set-add:hover, .eu-set-add:focus-visible { border-style: solid; border-color: var(--primary, #4f6bed); color: var(--primary, #4f6bed); background: #eef2ff; outline: none; }
+.eu-set-add::after { content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); white-space: nowrap; background: #1f2937; color: #fff; font-size: 0.75rem; font-weight: 600; padding: 0.35rem 0.6rem; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); opacity: 0; pointer-events: none; transition: opacity 0.1s; z-index: 5; }
+.eu-set-add:hover::after, .eu-set-add:focus-visible::after { opacity: 1; }
 .eu-set-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 .eu-danger { color: #be123c !important; }
 .eu-danger:hover { background: #fff1f2 !important; }
@@ -2377,9 +2169,6 @@ button.nav-card { border: none; width: 100%; font: inherit; text-align: center; 
 .eu-total strong { display: grid; place-items: center; min-width: 64px; height: 38px; padding: 0 0.75rem; border-radius: 8px; background: #fff; border: 1px solid #e2e8f0; color: #0f172a; font-size: 1rem; }
 
 /* ── My Roadmap: locked levels ── */
-.ej-level.locked { filter: grayscale(0.7) brightness(1.02); opacity: 0.85; cursor: not-allowed; }
-.ej-level.locked * { cursor: not-allowed !important; }
-.ej-lock { position: absolute; z-index: 6; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 1.4rem; width: 2.4rem; height: 2.4rem; display: grid; place-items: center; border-radius: 999px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.25); pointer-events: none; }
 .ej-sign[role='button'] { cursor: pointer; }
 .ej-sign.locked .ej-sign-board { filter: grayscale(0.6); }
 .ej-sign.locked, .ej-stop-signal.locked, .ej-crosswalk.locked { cursor: not-allowed; }
@@ -2662,3 +2451,220 @@ button.dash-stat-card:focus-visible { outline: 2px solid var(--primary); outline
 .sn-body-inner { min-height: 0; overflow: hidden; padding: 0 1rem; }
 .sn-item.open .sn-body-inner { padding: 0 1rem 1rem; }
 @media (prefers-reduced-motion: reduce) { .sn-body, .sn-chevron { transition: none; } }
+
+/* ── Exam List paper preview: compact header, question list fills the modal ── */
+.eu-modal { max-height: 96vh; padding: 0.9rem 1.15rem; gap: 0.55rem; }
+.eu-modal .qp-header { padding-right: 2rem; }
+.eu-modal .qp-close { top: 0.6rem; right: 0.7rem; }
+.eu-title { margin: 0; font-size: 1rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eu-title .muted { font-weight: 500; }
+.eu-modal .eu-sets { padding-bottom: 0.45rem; }
+.eu-modal .eu-set { padding: 0.2rem 0.7rem; }
+.eu-modal .qz-card { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.6rem 0.75rem; }
+.eu-modal .qz { flex: 1; min-height: 0; gap: 0.5rem; }
+.eu-modal .qz-progress-track { height: 6px; margin-top: -0.25rem; }
+.eu-modal .qz-whole { flex: 1; min-height: 0; max-height: none; }
+/* Whole Exam view — dense cards so more questions fit on screen */
+.qz-whole { gap: 0.45rem; }
+.qz-whole-q { padding: 0.5rem 0.7rem; gap: 0.4rem; border-radius: 10px; }
+.qz-whole .qz-question { font-size: 0.95rem; line-height: 1.35; }
+.qz-whole .qz-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+.qz-whole .qz-option { min-height: 34px; padding: 0.3rem 0.6rem; gap: 0.5rem; font-size: 0.9rem; border-width: 1.5px; border-radius: 9px; box-shadow: none; }
+.qz-whole .qz-badge { width: 24px; height: 24px; border-radius: 7px; font-size: 0.8rem; }
+.qz-whole .qz-mark { font-size: 1rem; }
+@media (max-width: 600px) { .qz-whole .qz-options { grid-template-columns: 1fr; } }
+/* Whole Exam view — answers are plain rows; the box appears on hover */
+.qz-whole .qz-option { border-color: transparent; background: transparent; }
+.qz-whole .qz-option:not(:disabled):hover { border-color: var(--border); background: var(--surface); transform: none; }
+.qz-whole .qz-option.correct { border-color: transparent; background: #ecfdf5; }
+.qz-whole .qz-option.wrong { border-color: transparent; background: #fff1f2; }
+
+/* ── Printable written paper (Main Exam) — same layout on screen and on paper ── */
+.pp { background: #fff; color: #111; font-family: Georgia, 'Times New Roman', serif; font-size: 0.98rem; line-height: 1.45; }
+.pp-screen { border: 1px solid var(--border); border-radius: var(--radius); padding: 1.4rem 1.6rem; }
+.pp-compact { border: none; padding: 0; font-size: 0.88rem; }
+.pp-head { text-align: center; border-bottom: 2px solid #111; padding-bottom: 0.5rem; position: relative; }
+.pp-title { font-size: 1.35rem; font-weight: 700; letter-spacing: 0.01em; }
+.pp-sub { color: #444; font-size: 0.92rem; margin-top: 0.1rem; }
+.pp-key-flag { position: absolute; right: 0; top: 0; border: 1.5px solid #b91c1c; color: #b91c1c; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.1rem 0.45rem; border-radius: 4px; font-family: system-ui, sans-serif; }
+.pp-fields { display: flex; gap: 1.2rem; margin-top: 0.9rem; font-size: 0.92rem; }
+.pp-field { display: flex; align-items: flex-end; gap: 0.35rem; white-space: nowrap; }
+.pp-field.grow { flex: 1; }
+.pp-field i { display: inline-block; border-bottom: 1px solid #111; width: 7rem; height: 1em; }
+.pp-field.grow i { flex: 1; width: auto; }
+.pp-field i.short { width: 3rem; }
+.pp-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 1rem; border-top: 1px solid #111; border-bottom: 1px solid #111; padding: 0.35rem 0; margin-top: 0.75rem; font-size: 0.85rem; }
+.pp-instructions { border: 1px solid #999; border-radius: 4px; padding: 0.5rem 0.75rem; margin-top: 0.8rem; font-size: 0.9rem; }
+.pp-instructions strong { display: block; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.15rem; }
+.pp-instructions div { white-space: pre-wrap; }
+.pp-section { margin-top: 1rem; }
+.pp-section-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; border-bottom: 1px solid #999; padding-bottom: 0.15rem; margin-bottom: 0.4rem; }
+.pp-section-caption { font-style: italic; color: #333; margin-bottom: 0.6rem; font-size: 0.92rem; white-space: pre-wrap; }
+.pp-q { display: flex; gap: 0.55rem; margin-top: 0.7rem; break-inside: avoid; page-break-inside: avoid; }
+.pp-q-num { font-weight: 700; flex-shrink: 0; min-width: 1.4rem; }
+.pp-q-body { flex: 1; min-width: 0; }
+.pp-q-text { white-space: pre-wrap; }
+.pp-marks { flex-shrink: 0; font-size: 0.85rem; color: #333; white-space: nowrap; font-weight: 400; }
+.pp-options { list-style: none; padding: 0; margin: 0.35rem 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2rem 1rem; }
+.pp-options li.right { font-weight: 700; text-decoration: underline; }
+.pp-lines i { display: block; height: 1.9em; border-bottom: 1px solid #bbb; }
+.pp-answer { margin-top: 0.3rem; padding: 0.3rem 0.55rem; border-left: 3px solid #b91c1c; background: #fef2f2; white-space: pre-wrap; font-size: 0.92rem; }
+.pp-end { text-align: center; margin-top: 1.4rem; font-size: 0.85rem; color: #555; letter-spacing: 0.08em; }
+
+.pp-dl { position: relative; display: inline-flex; }
+.pp-dl-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(10,18,40,0.15); padding: 0.25rem; display: flex; flex-direction: column; min-width: 190px; }
+.pp-dl-menu button { border: none; background: none; font: inherit; font-size: 0.88rem; text-align: left; padding: 0.45rem 0.65rem; border-radius: 7px; cursor: pointer; color: var(--text); white-space: nowrap; }
+.pp-dl-menu button:hover { background: var(--surface-soft, #f6f7fb); }
+
+.eu-modal .eu-view-sheet { flex: 1; min-height: 0; max-height: none; overflow-y: auto; }
+.qp-paper { display: flex; flex-direction: column; }
+
+.pp-print-root { display: none; }
+@media print {
+  @page { size: A4; margin: 15mm 14mm; }
+  body.pp-printing > *:not(.pp-print-root) { display: none !important; }
+  body.pp-printing { background: #fff !important; }
+  body.pp-printing .pp-print-root { display: block; }
+  body.pp-printing .pp { font-size: 11.5pt; }
+  body.pp-printing .pp-answer { background: none; }
+}
+@media (max-width: 600px) { .pp-options { grid-template-columns: 1fr; } .pp-fields { flex-wrap: wrap; } .pp-screen { padding: 1rem; } }
+
+/* ── Student notification bell ── */
+.notif { position: relative; margin-left: auto; }
+.notif-bell { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface); font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.notif-bell:hover, .notif-bell:focus-visible { border-color: var(--primary); }
+.notif-count { position: absolute; top: -5px; right: -5px; min-width: 20px; padding: 0 5px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 20px; text-align: center; }
+.notif-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(320px, 80vw); max-height: 60vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 30px rgba(0,0,0,0.15); }
+.notif-item { display: flex; flex-direction: column; gap: 0.2rem; width: 100%; padding: 0.75rem; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.notif-item:last-child { border-bottom: 0; }
+.notif-item:hover { background: var(--surface-soft); }
+.notif-item.unread { border-left: 4px solid var(--primary); }
+
+/* ── My Roadmap houses: country farmhouses and barns (drawn in components/FarmHouse.tsx) ──
+   --roof (inline) is each level's shingle colour. Progress still shows: windows light up,
+   storeys warm up in their subject's colour, eave bulbs turn on, then the roof gets its star. */
+.ej-plot { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; padding-bottom: 6px; }
+/* The side wall sticks out 28px to the right, so the front shifts left to stay centred. */
+.ej-building { position: relative; z-index: 2; width: 124px; margin-right: 28px; flex-shrink: 0; filter: drop-shadow(0 5px 4px rgba(50, 30, 10, 0.25)); transition: transform 0.25s ease-out, filter 0.25s ease-out; }
+.ej-building.wide { width: 220px; }
+.ej-building.disabled { filter: saturate(0.45) brightness(1.1); }
+.ej-building.disabled .ej-floor { cursor: default; pointer-events: none; }
+.ej-level.complete .ej-building { filter: drop-shadow(0 0 12px rgba(255, 214, 79, 0.8)) drop-shadow(0 5px 4px rgba(50, 30, 10, 0.25)); }
+.ej-level:not(.locked):not(.empty):hover .ej-building, .ej-level:not(.locked):not(.empty):focus-within .ej-building { transform: translateY(-4px); filter: drop-shadow(0 0 10px rgba(255, 214, 120, 0.85)) drop-shadow(0 10px 7px rgba(50, 30, 10, 0.28)); }
+.fh-shadow { position: absolute; z-index: 1; left: 50%; bottom: -5px; width: 190px; height: 34px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(ellipse at center, rgba(45, 32, 12, 0.5) 30%, rgba(45, 32, 12, 0) 70%); }
+.ej-level.wide .fh-shadow { width: 300px; }
+
+/* walls: ivory clapboard, timber corner posts, stone footing */
+.ej-walls { --board: rgba(133, 96, 58, 0.17); position: relative; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; border: solid #8a5a33; border-width: 0 4px; background: repeating-linear-gradient(180deg, transparent 0 5px, var(--board) 5px 6px), linear-gradient(180deg, #fffaea, #f8ebcd); }
+.ej-walls::before { content: ''; position: absolute; z-index: 2; inset: 0 -4px auto; height: 13px; background: linear-gradient(180deg, rgba(60, 32, 12, 0.36), transparent); pointer-events: none; }
+.barn .ej-walls { background: repeating-linear-gradient(90deg, transparent 0 9px, var(--board) 9px 10px), linear-gradient(180deg, #f6e4c6, #ecd2a8); }
+.ej-walls.wide { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+.fh-side { position: absolute; top: 0; bottom: 0; left: 100%; box-sizing: border-box; width: 28px; transform: skewY(-26.57deg); transform-origin: 0 0; border-right: 4px solid #6f4525; background: linear-gradient(0deg, #8e877c 0 8px, transparent 8px), repeating-linear-gradient(180deg, transparent 0 5px, rgba(90, 58, 28, 0.2) 5px 6px), linear-gradient(90deg, #dcc59c, #cdb389); }
+.barn .fh-side { background: linear-gradient(0deg, #8e877c 0 8px, transparent 8px), repeating-linear-gradient(90deg, transparent 0 6px, rgba(90, 58, 28, 0.2) 6px 7px), linear-gradient(90deg, #cfae7d, #bd9a6a); }
+.fh-side::after { content: ''; position: absolute; left: 7px; top: 22px; width: 9px; height: 15px; border: 2px solid #f4e7cc; background: linear-gradient(90deg, transparent 42%, #f4e7cc 42% 58%, transparent 58%), linear-gradient(180deg, #ffe7a0, #f7b84a); box-shadow: 0 0 6px rgba(255, 196, 84, 0.7); }
+.fh-ground { position: relative; grid-column: 1 / -1; margin: 0 -4px; background: radial-gradient(ellipse 5px 3px at 6px 3px, #b5ada0 85%, transparent) 0 100% / 13px 8px repeat-x, linear-gradient(#8e877c, #7c7469) 0 100% / 100% 8px no-repeat; }
+
+/* one storey per subject */
+.ej-floor { position: relative; box-sizing: border-box; overflow: hidden; width: 100%; display: flex; align-items: flex-end; gap: 4px; padding: 7px 4px 0; border: none; border-bottom: 3px solid #9a6b3f; background: transparent; font: inherit; cursor: pointer; transition: filter 0.15s; }
+.ej-floor:first-child { padding-top: 18px; }
+.ej-floor:hover, .ej-floor:focus-visible { filter: brightness(1.06); outline: none; box-shadow: inset 0 0 0 2px rgba(224, 150, 40, 0.75); }
+.ej-floor > :not(.ej-floor-fill) { position: relative; z-index: 1; }
+.ej-floor-fill { position: absolute; inset: auto 0 0; z-index: 0; background: color-mix(in srgb, var(--floor, #ffb74d) 30%, transparent); transition: height 0.7s cubic-bezier(.2, .8, .3, 1.1); }
+.ej-floor.main-done .ej-floor-fill { background: color-mix(in srgb, var(--floor, #ffb74d) 52%, transparent); }
+.ej-floor-windows { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; gap: 8px 3px; padding-bottom: 8px; }
+.ej-walls.wide .ej-floor { padding: 7px 3px 0; gap: 3px; }
+.ej-walls.wide .ej-floor:first-child, .ej-walls.wide:not(.odd) .ej-floor:nth-child(2) { padding-top: 18px; }
+.ej-walls.wide:not(.odd) .ej-floor:nth-child(even), .ej-walls.wide.odd .ej-floor:nth-child(odd):not(:first-child) { border-left: 3px solid #9a6b3f; }
+.ej-walls.wide.odd .ej-floor:first-child { grid-column: 1 / -1; }
+.ej-walls.wide .ej-floor-windows { gap: 6px 3px; padding-bottom: 6px; }
+
+/* the first subject is the ground floor: its front door is the Main Exam, its topics the porch windows */
+.ej-walls.low { padding-top: 24px; }
+.fh-ground .fh-porch { position: absolute; inset: 0; }
+.ej-walls .ej-floor.ground { position: absolute; inset: 0 4px 8px; width: auto; padding: 0; gap: 2px; border: none; }
+.ej-floor.ground .ej-floor-windows { align-self: flex-end; gap: 8px 2px; padding-bottom: 13px; }
+.ej-walls .ej-floor.ground .ej-window { width: 12px; height: 16px; border-width: 2px; }
+.ej-walls .ej-floor.ground .ej-floor-door { width: 24px; height: 32px; margin: 0 1px; }
+.ej-floor.ground .ej-floor-door:not(.done) { background: radial-gradient(circle at 82% 58%, #fff 0 1.2px, transparent 1.6px), linear-gradient(#fff8e6, #fff8e6) 50% 4px / 12px 8px no-repeat, linear-gradient(rgba(80, 45, 20, 0.22), rgba(80, 45, 20, 0.22)) 50% 17px / 12px 9px no-repeat, color-mix(in srgb, var(--floor, #ffb74d) 60%, #b98a5c); }
+.barn .ej-floor.ground .ej-floor-door, .barn .ej-floor.ground .ej-floor-door.done { width: 28px; border-color: #fff6e0; border-radius: 1px; background: linear-gradient(90deg, transparent 47%, #fff6e0 47% 53%, transparent 53%), linear-gradient(to top right, transparent 47%, #fff6e0 47% 53%, transparent 53%) 0 0 / 50% 100%, linear-gradient(to bottom right, transparent 47%, #fff6e0 47% 53%, transparent 53%) 0 0 / 50% 100%, #c99a7c; }
+.barn.wide .ej-floor.ground .ej-floor-door { width: 34px; }
+.barn .ej-floor.ground .ej-floor-door.done { background-color: #a9452f; }
+
+/* one window per topic — glows, with a flower box, once it's done */
+.ej-window { position: relative; flex-shrink: 0; box-sizing: border-box; width: 12px; height: 16px; padding: 0; font: inherit; border: 2px solid #fffdf5; border-radius: 2px; box-shadow: 0 0 0 1px rgba(122, 84, 48, 0.55); background: linear-gradient(90deg, transparent 42%, #fffdf5 42% 58%, transparent 58%), linear-gradient(180deg, transparent 43%, #fffdf5 43% 56%, transparent 56%), linear-gradient(160deg, #c9dfe6, #8fb3c0); cursor: pointer; transition: transform 0.12s; }
+.ej-window.lit { background: linear-gradient(90deg, transparent 42%, #fffdf5 42% 58%, transparent 58%), linear-gradient(180deg, transparent 43%, #fffdf5 43% 56%, transparent 56%), linear-gradient(180deg, #fff0b3, #ffb938); box-shadow: 0 0 0 1px #a8672c, 0 0 8px rgba(255, 190, 70, 0.95); }
+.ej-window.lit::after { content: ''; position: absolute; left: -3px; right: -3px; bottom: -6px; height: 4px; border-radius: 1px; background: radial-gradient(circle, #e84f6b 0 1.4px, transparent 1.8px) 0 -1.5px / 4px 4px, linear-gradient(#6f9b3c 0 35%, #7a4a26 35%); }
+.ej-window:not(:disabled):hover, .ej-window:focus-visible { transform: scale(1.3); outline: none; z-index: 2; }
+.ej-window:disabled { cursor: default; }
+.ej-walls.wide .ej-window { width: 10px; height: 13px; border-width: 1.5px; }
+
+/* one door per subject — its Main Exam */
+.ej-floor-door { position: relative; flex-shrink: 0; box-sizing: border-box; width: 15px; height: 25px; padding: 0; font: inherit; border: 2px solid #fffdf5; border-bottom: none; border-radius: 3px 3px 0 0; box-shadow: 0 0 0 1px rgba(122, 84, 48, 0.55); background: radial-gradient(circle at 80% 58%, #fff 0 1.2px, transparent 1.6px), color-mix(in srgb, var(--floor, #ffb74d) 55%, #e9d9bd); cursor: pointer; transition: transform 0.12s, box-shadow 0.2s; transform-origin: 50% 100%; }
+.ej-floor-door.done { background: radial-gradient(circle at 80% 58%, #ffd54f 0 1.2px, transparent 1.6px), linear-gradient(180deg, #ffdf87 0 28%, transparent 28%), repeating-linear-gradient(90deg, transparent 0 3px, rgba(0, 0, 0, 0.16) 3px 4px), #9a5a2a; box-shadow: 0 0 0 1px #6f4525, 0 0 7px rgba(255, 190, 70, 0.8); }
+.ej-floor-door:not(:disabled):hover, .ej-floor-door:focus-visible { transform: scale(1.2); outline: none; box-shadow: 0 0 0 2px rgba(224, 150, 40, 0.9); }
+.ej-floor-door:disabled { cursor: default; }
+.ej-walls.wide .ej-floor-door { width: 12px; height: 20px; }
+
+/* drawn parts */
+.fh-roof, .fh-porch { display: block; position: relative; z-index: 3; overflow: visible; pointer-events: none; }
+.fh-roof.built { animation: ej-cap 0.6s ease-out; }
+.fh-shingle { fill: color-mix(in srgb, var(--roof) 88%, #f3d3ae); stroke: color-mix(in srgb, var(--roof) 60%, #3a1c0e); stroke-width: 1; stroke-linejoin: round; }
+.fh-roof.built .fh-shingle { fill: var(--roof); }
+.fh-shingle.dark, .fh-roof.built .fh-shingle.dark { fill: color-mix(in srgb, var(--roof) 76%, #3a1c0e); }
+.fh-shingle-lines { fill: none; stroke: rgba(62, 22, 8, 0.3); stroke-width: 1; }
+.fh-sheen { fill: rgba(255, 226, 170, 0.2); }
+.fh-ridge { fill: none; stroke: color-mix(in srgb, var(--roof) 65%, #3a1c0e); stroke-width: 4; stroke-linecap: round; }
+.fh-barge { fill: none; stroke: #fff6e0; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 1px 0 rgba(96, 58, 26, 0.7)); }
+.fh-fascia { fill: #fff6e0; stroke: #a9794a; stroke-width: 0.6; }
+.fh-fascia.side { fill: #dcc59c; }
+.fh-wall { fill: #fdf3da; stroke: #a9794a; stroke-width: 0.8; }
+.barn .fh-wall { fill: #f6e4c6; }
+.fh-wall.side { fill: #d8c097; }
+.fh-boards, .fh-louvre { fill: none; stroke: rgba(122, 84, 48, 0.32); stroke-width: 1; }
+.fh-brick { fill: #b4603f; stroke: #7c3b22; stroke-width: 0.8; }
+.fh-brick.side { fill: #8f4629; }
+.fh-mortar { fill: none; stroke: rgba(255, 226, 196, 0.55); stroke-width: 0.8; }
+.fh-stone { fill: #b5ada0; stroke: #7c7469; stroke-width: 0.8; }
+.fh-trim { fill: #fffdf5; stroke: #a9794a; stroke-width: 0.6; }
+.fh-glow { fill: #ffcf62; filter: drop-shadow(0 0 3px rgba(255, 190, 70, 0.9)); }
+.fh-pane { fill: none; stroke: #fffdf5; stroke-width: 1.5; }
+.fh-box { fill: #8a5a33; }
+.fh-leaf { fill: #6f9b3c; }
+.fh-flower { fill: #e84f6b; }
+.fh-flower.alt { fill: #fff0a8; }
+.fh-hay { fill: #dba53a; }
+.fh-eave-shadow { fill: rgba(50, 25, 8, 0.28); }
+.fh-wire { fill: none; stroke: #6f4525; stroke-width: 0.7; }
+.fh-light { fill: #f4ead6; stroke: #a9794a; stroke-width: 0.7; }
+.fh-light.on { fill: #ffe066; stroke: #fff; filter: drop-shadow(0 0 3px rgba(255, 214, 79, 1)); }
+.fh-star { fill: #ffd54f; stroke: #c98a00; stroke-width: 1; filter: drop-shadow(0 0 3px rgba(255, 213, 79, 0.9)); }
+.fh-smoke circle { fill: rgba(255, 255, 255, 0.8); opacity: 0; animation: fh-smoke 4.5s ease-out infinite; }
+.fh-smoke circle:nth-child(2) { animation-delay: 1.5s; }
+.fh-smoke circle:nth-child(3) { animation-delay: 3s; }
+@keyframes fh-smoke { 0% { opacity: 0; transform: translate(-2px, 6px); } 30% { opacity: 0.75; } 100% { opacity: 0; transform: translate(9px, -16px); } }
+.fh-door { fill: #a4562c; stroke: #6b3317; stroke-width: 0.8; }
+.fh-door-panel { fill: none; stroke: #6b3317; stroke-width: 0.9; }
+.fh-knob { fill: #ffd54f; }
+.fh-post { fill: #fffaf0; stroke: #a9794a; stroke-width: 0.6; }
+.fh-rail { fill: none; stroke: #fffaf0; stroke-width: 1.5; filter: drop-shadow(0 0.6px 0 rgba(96, 58, 26, 0.75)); }
+.fh-deck, .fh-step { fill: #cf9a62; }
+.fh-deck.side { fill: #b9854f; }
+.fh-deck-face, .fh-riser { fill: #8a5a33; }
+.fh-deck-face.side { fill: #6f4525; }
+.fh-deck-lines { fill: none; stroke: rgba(90, 50, 20, 0.5); stroke-width: 1; }
+.fh-timber { fill: #8a5a33; }
+.fh-barn-door { fill: #a9452f; }
+.fh-brace { fill: none; stroke: #fff6e0; stroke-width: 1.8; }
+
+/* a level that isn't open yet: the same house, frosted over, with a crisp padlock on top */
+.ej-level.locked { cursor: not-allowed; }
+.ej-level.locked * { cursor: not-allowed !important; }
+.ej-level.locked .ej-building { filter: saturate(0.4) brightness(1.1) contrast(0.86) drop-shadow(0 5px 4px rgba(50, 30, 10, 0.2)); }
+.ej-lock { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 1.4rem; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; border-radius: 999px; border: 2px solid #fff; background: rgba(255, 255, 255, 0.88); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .fh-smoke circle { animation: none; opacity: 0.5; }
+  .fh-roof.built { animation: none; }
+  .ej-building { transition: none; }
+  .ej-level:not(.locked):not(.empty):hover .ej-building, .ej-level:not(.locked):not(.empty):focus-within .ej-building { transform: none; }
+}

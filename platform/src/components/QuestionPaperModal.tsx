@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { formatExamWhen, type ExamScheduleEntry } from '../lib/examSchedule'
+import { examEnd, formatExamWhen, scheduleBadge, schedulesFor, unmatchedSchedules, type ExamScheduleEntry } from '../lib/examSchedule'
 import { isPass, PASS_PERCENT, saveExamMark, type ExamResult } from '../lib/examMarks'
 import { levelName } from '../lib/levels'
-import { loadOpenStudents, setExamOpen, splitPapers, type PaperStatus } from '../lib/examPath'
+import { loadOpenStudents, paperMatchesTopic, setExamOpen, splitPapers, type PaperStatus } from '../lib/examPath'
 import { McqQuiz } from './McqQuiz'
+import { DownloadPaperButton, PrintablePaper } from './PrintablePaper'
+import { paperTotal } from '../lib/writtenPaper'
 import type { Course, Exam, LevelId } from '../types'
 
 export type PaperKind = 'topic' | 'main'
@@ -48,12 +50,14 @@ interface Props {
 const STATUS_ICON: Record<PaperStatus, string> = { passed: '✅', ready: '▶️', locked: '🔒' }
 
 /** What a student sees before (or instead of) the questions. */
-function PaperDetails({ paper, kind, subjectTitle, levelTitle, when, status, result, open }: {
+function PaperDetails({ paper, kind, subjectTitle, levelTitle, when, badge, status, result, open }: {
   paper: Exam
   kind: PaperKind
   subjectTitle: string
   levelTitle: string
   when: string
+  /** "Scheduled (opens at …)" — null when nothing is booked. */
+  badge: string | null
   status: PaperStatus | undefined
   result: ExamResult | undefined
   open: boolean
@@ -72,10 +76,12 @@ function PaperDetails({ paper, kind, subjectTitle, levelTitle, when, status, res
       </div>
       <div className="qp-details-status">
         {result && <span className={`qp-pass-chip${result.passed ? ' passed' : ''}`}>{result.passed ? 'Passed' : 'Not passed'} · {result.score}/{result.totalMarks}</span>}
+        {badge && status !== 'passed' && <span className="qp-state-chip open">📅 {badge}</span>}
         {status === 'locked' ? <span className="qp-state-chip locked">🔒 Locked</span>
           : status === 'passed' ? null
           : kind === 'main' ? null
           : open ? <span className="qp-state-chip open">✅ Open</span>
+          : badge ? null
           : <span className="qp-state-chip waiting">⏳ Not opened yet</span>}
       </div>
     </div>
@@ -158,11 +164,7 @@ function hasQuiz(exam: Exam): boolean {
   return exam.questions.some((q) => (q.options?.length ?? 0) > 0)
 }
 
-function paperMarks(exam: Exam): number {
-  const bySection = new Map(exam.sections.map((s) => [s.id, s.marksPerQuestion]))
-  const fromQuestions = exam.questions.reduce((sum, q) => sum + (bySection.get(q.sectionId) ?? 0), 0)
-  return fromQuestions || exam.totalMarks || 0
-}
+const paperMarks = paperTotal
 
 /** Main Exam marks for the graded printout — read-only once saved, Edit to change. */
 function MainMarksPanel({ student, roster, onPickStudent, paper, courseId, result, onSaved }: {
@@ -289,41 +291,49 @@ export function QuestionPaperModal({
       const list = kind === 'topic'
         ? initialTopic
           // Just the clicked topic's papers — the one with questions first.
-          ? topic.filter((p) => p.topicId === initialTopic.id).sort((a, b) => Number(b.questions.length > 0) - Number(a.questions.length > 0))
+          ? topic.filter((p) => p.id === initialPaperId || paperMatchesTopic(p, initialTopic)).sort((a, b) => Number(!!openExamIds?.has(b.id)) - Number(!!openExamIds?.has(a.id)) || Number(b.questions.length > 0) - Number(a.questions.length > 0))
           : topic
         : main
       return list.map((exam) => ({ exam, subject: s }))
     })
-  }, [fixedSubject, kind, subjects, initialTopic])
+  }, [fixedSubject, kind, subjects, initialTopic, initialPaperId, openExamIds])
   const pinned = kind === 'topic' && !!initialTopic
 
-  const [paperId, setPaperId] = useState(() => choices.find((c) => c.exam.id === initialPaperId)?.exam.id ?? choices[0]?.exam.id ?? '')
+  useEffect(() => {
+    if (!import.meta.env.DEV || !pinned || choices.length > 0) return
+    const pool = fixedSubject ? [fixedSubject] : subjects.slice(0, 1)
+    console.warn('[QuestionPaperModal] no paper matched topic', initialTopic, {
+      topicPapers: pool.flatMap((s) => splitPapers(s.papers).topic.map((p) => ({ id: p.id, topicId: p.topicId, topicTitle: p.topicTitle }))),
+    })
+  }, [pinned, choices.length, fixedSubject, subjects, initialTopic])
+
+  const [paperId, setPaperId] = useState(() => (pinned && isStudent ? choices.find((c) => openExamIds?.has(c.exam.id)) : undefined)?.exam.id ?? choices.find((c) => c.exam.id === initialPaperId)?.exam.id ?? choices[0]?.exam.id ?? '')
   useEffect(() => {
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  useEffect(() => () => document.body.classList.remove('qp-printing'), [])
 
   const choice = choices.find((c) => c.exam.id === paperId) ?? choices[0] ?? null
   const paper = choice?.exam ?? null
   const subject = choice?.subject ?? fixedSubject ?? (kind === 'topic' ? subjects[0] : undefined)
-  const topicPapers = useMemo(() => splitPapers(subject?.papers ?? []).topic, [subject])
-  const paperEntries = paper ? entries.filter((e) => e.examId === paper.id) : []
+  const topicPapers = splitPapers(subject?.papers ?? []).topic
+  const paperEntries = paper
+    ? schedulesFor(entries, subject?.course.id ?? '', subject?.papers ?? [], { examId: paper.id, title: (kind === 'topic' ? paper.topicTitle : paper.title) ?? '' })
+    : []
+  // Booked, but with no paper to show yet.
+  const bookedOnly = paper ? null : (fixedSubject || kind === 'topic' ? (subject ? [subject] : []) : subjects)
+    .flatMap((s) => pinned
+      ? schedulesFor(entries, s.course.id, s.papers, { title: initialTopic!.title })
+      : unmatchedSchedules(entries, s.course.id, s.papers))
+    .find((e) => examEnd(e) >= new Date()) ?? null
 
   const choiceIdx = choice ? choices.indexOf(choice) : -1
   const nextChoice = choiceIdx >= 0 && choiceIdx < choices.length - 1 ? choices[choiceIdx + 1]! : null
   const multiSubject = !fixedSubject && kind === 'main' && new Set(choices.map((c) => c.subject.course.id)).size > 1
 
-  function print() {
-    document.body.classList.add('qp-printing')
-    const done = () => { document.body.classList.remove('qp-printing'); window.removeEventListener('afterprint', done) }
-    window.addEventListener('afterprint', done)
-    window.print()
-  }
 
-  let qNum = 0
 
   return (
     <div className="modal-backdrop glass qp-backdrop" onClick={onClose}>
@@ -358,7 +368,13 @@ export function QuestionPaperModal({
           )
         })()}
 
-        {!paper ? (
+        {bookedOnly ? (
+          <div className="qp-details">
+            <div className="qp-details-title">{bookedOnly.examTitle || 'Exam'}</div>
+            <div className="muted small">{formatExamWhen(bookedOnly)}</div>
+            <div className="qp-details-status"><span className="qp-state-chip open">📅 {scheduleBadge(bookedOnly)}</span></div>
+          </div>
+        ) : !paper ? (
           <p className="muted" style={{ textAlign: 'center', padding: '2rem 0' }}>{pinned ? `No exam uploaded for “${initialTopic!.title}” yet.` : `No ${kind === 'topic' ? 'topic exam' : 'main exam'} paper yet.`}</p>
         ) : isStudent && !(kind === 'topic' && openExamIds?.has(paper.id) && statuses?.get(paper.id) !== 'locked') ? (
           <PaperDetails
@@ -367,6 +383,7 @@ export function QuestionPaperModal({
             subjectTitle={subject?.course.title ?? ''}
             levelTitle={levelName(levelId)}
             when={paperEntries.length > 0 ? formatExamWhen(paperEntries[0]!) : 'Not scheduled'}
+            badge={paperEntries.length > 0 ? scheduleBadge(paperEntries[0]!) : null}
             status={statuses?.get(paper.id)}
             result={results?.get(paper.id)}
             open={openExamIds?.has(paper.id) ?? false}
@@ -387,53 +404,15 @@ export function QuestionPaperModal({
             />
           </div>
         ) : (
-          <div className="qp-sheet">
-            <div className="qp-sheet-title">{paper.title}</div>
-            <div className="qp-sheet-sub">{subject?.course.title} · {levelName(levelId)}</div>
+          <div className="qp-paper">
             {paper.attachment && (
-              <div style={{ textAlign: 'center', marginTop: '0.6rem' }}>
+              <div style={{ textAlign: 'center', marginBottom: '0.6rem' }}>
                 <a className="btn small secondary" href={paper.attachment.url} target="_blank" rel="noreferrer">📄 {paper.attachment.name}</a>
               </div>
             )}
-            <div className="qp-meta">
-              <span>{kind === 'topic' ? 'Written paper' : 'Printed paper'}</span>
-              <span>{paper.questions.length} questions</span>
-              <span>{paperMarks(paper)} marks</span>
-              <span>{paperEntries.length > 0 ? formatExamWhen(paperEntries[0]!) : 'Not scheduled'}</span>
-            </div>
-
-            {paper.questions.length === 0 ? (
-              paper.attachment ? null : <p className="muted" style={{ textAlign: 'center' }}>No questions on this paper yet.</p>
-            ) : paper.sections.map((section) => {
-              const qs = paper.questions.filter((q) => q.sectionId === section.id)
-              if (qs.length === 0) return null
-              return (
-                <div key={section.id} className="qp-section">
-                  <div className="qp-section-head">
-                    <span>{section.label}</span>
-                    <span className="qp-marks">{qs.length} × {section.marksPerQuestion} = {qs.length * section.marksPerQuestion}</span>
-                  </div>
-                  {section.caption && <div className="qp-section-caption">{section.caption}</div>}
-                  {qs.map((q) => {
-                    qNum++
-                    return (
-                      <div key={q.id} className="qp-q">
-                        <span className="qp-q-num">{qNum}.</span>
-                        <div className="qp-q-body">
-                          <div className="qp-q-text">{q.text}</div>
-                          {(q.options?.length ?? 0) > 0 ? (
-                            <ol className="qp-options">
-                              {q.options!.map((o, i) => <li key={i}><span className="qp-option-letter">{String.fromCharCode(65 + i)}.</span>{o}</li>)}
-                            </ol>
-                          ) : <div className="qp-answer-space" />}
-                        </div>
-                        <span className="qp-marks">[{section.marksPerQuestion}]</span>
-                      </div>
-                    )
-                  })}
-                </div>
-              )
-            })}
+            {paper.questions.length === 0 && !paper.attachment
+              ? <p className="muted" style={{ textAlign: 'center' }}>No questions on this paper yet.</p>
+              : paper.questions.length > 0 && <PrintablePaper exam={paper} subject={subject?.course.title ?? ''} level={levelName(levelId)} when={paperEntries.length > 0 ? formatExamWhen(paperEntries[0]!) : undefined} className="pp-screen" />}
           </div>
         )}
 
@@ -474,7 +453,7 @@ export function QuestionPaperModal({
           {(subject || kind === 'main') && <button type="button" className="btn small primary" onClick={() => onSchedule(subject?.course.id ?? '', paper)}>+ Schedule {kind === 'main' ? 'Main Exam' : 'Topic Exam'}</button>}
           <span style={{ flex: 1 }} />
           {paper && (kind === 'main' || !hasQuiz(paper)) && paper.questions.length > 0 && (
-            <button type="button" className="btn small secondary" onClick={print}>🖨 Print / Download PDF</button>
+            <DownloadPaperButton exam={paper} subject={subject?.course.title ?? ''} level={levelName(levelId)} when={paperEntries.length > 0 ? formatExamWhen(paperEntries[0]!) : undefined} />
           )}
         </div>}
       </div>

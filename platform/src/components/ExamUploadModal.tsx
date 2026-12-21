@@ -3,7 +3,9 @@ import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from '
 import { db } from '../firebase/config'
 import { useAuth } from '../context/AuthContext'
 import { levelName } from '../lib/levels'
-import { parseMcqPaste, parseWrittenPaste } from '../lib/examUtils'
+import { parseMcqPaste } from '../lib/examUtils'
+import { buildWrittenPaper, mcqAsWritten, paperInstructions, paperTotal, parseWrittenPaper, toWrittenText } from '../lib/writtenPaper'
+import { DownloadPaperButton, PrintablePaper } from './PrintablePaper'
 import { McqQuiz } from './McqQuiz'
 import { csvToMcqPaste, isPaperUploaded, PAPER_FILE_ACCEPT, PAPER_FILE_MAX, removePaperFile, uploadPaperFile } from '../lib/examUpload'
 import type { Course, Exam, ExamAttachment, ExamQuestionItem, ExamSection, ExamType } from '../types'
@@ -61,21 +63,24 @@ function fmtSize(n: number) {
 /** One paper set's editor — title/marks/minutes, view + paste/upload/manual tabs, save, delete. */
 function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSaved, onDeleted, onClose }: EditorProps) {
   const { firebaseUser } = useAuth()
-  const type: ExamType = paper?.type ?? (kind === 'topic' ? 'mcq' : 'written')
+  // Main Exam is always a printable written paper; Topic Exams stay online MCQs.
+  const type: ExamType = kind === 'main' ? 'written' : paper?.type ?? 'mcq'
   const isMcq = type === 'mcq'
+  const src = useMemo(() => (paper && !isMcq && paper.type === 'mcq' ? mcqAsWritten(paper) : paper), [paper, isMcq])
+  const levelTitle = course.levelId !== null ? levelName(course.levelId) : ''
 
   // A saved paper opens read-only (just its questions + Edit); an empty one opens straight in edit mode.
   const [editing, setEditing] = useState(!(paper && isPaperUploaded(paper)))
   const [title, setTitle] = useState(paper?.title ?? (kind === 'topic' ? `${topic?.title ?? 'Topic'} Exam` : `${course.title} Main Exam`))
   const [sections] = useState<ExamSection[]>(paper?.sections ?? [])
   const [marks, setMarks] = useState(paper?.sections[0]?.marksPerQuestion ?? 1)
-  const [duration, setDuration] = useState(paper?.durationMinutes || 10)
+  const [duration, setDuration] = useState(paper?.durationMinutes || (isMcq ? 10 : 0))
   const [questions, setQuestions] = useState<ExamQuestionItem[]>(paper?.questions ?? [])
   const [pasteText, setPasteText] = useState(() => (isMcq ? toPasteText(paper?.questions ?? []) : ''))
   const [showPreview, setShowPreview] = useState(false)
   // Printed paper
-  const [instructions, setInstructions] = useState(paper?.sections[0]?.caption ?? '')
-  const [writtenText, setWrittenText] = useState((paper && !isMcq ? paper.questions.map((q) => q.text) : []).join('\n\n'))
+  const [instructions, setInstructions] = useState(src && !isMcq ? paperInstructions(src) : '')
+  const [writtenText, setWrittenText] = useState(src && !isMcq ? toWrittenText(src) : '')
   const [attachment, setAttachment] = useState<ExamAttachment | null>(paper?.attachment ?? null)
   const [pendingFile, setPendingFile] = useState<File | null>(null)
 
@@ -93,7 +98,8 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
     if (text === null) next.splice(i, 1); else next[i] = text
     setPasteText(next.join('\n\n'))
   }
-  const writtenParsed = useMemo(() => parseWrittenPaste(writtenText), [writtenText])
+  const writtenSections = useMemo(() => parseWrittenPaper(writtenText), [writtenText])
+  const writtenCount = writtenSections.reduce((n, sct) => n + sct.questions.length, 0)
   const multiSection = sections.length > 1
   const [firstSectionId] = useState(() => sections[0]?.id ?? newId())
 
@@ -133,10 +139,10 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
     if (!paper || !isPaperUploaded(paper)) { onClose(); return }
     setTitle(paper.title)
     setMarks(paper.sections[0]?.marksPerQuestion ?? 1)
-    setDuration(paper.durationMinutes || 10)
+    setDuration(paper.durationMinutes || (isMcq ? 10 : 0))
     setQuestions(paper.questions)
-    setInstructions(paper.sections[0]?.caption ?? '')
-    setWrittenText((!isMcq ? paper.questions.map((q) => q.text) : []).join('\n\n'))
+    setInstructions(src && !isMcq ? paperInstructions(src) : '')
+    setWrittenText(src && !isMcq ? toWrittenText(src) : '')
     setAttachment(paper.attachment ?? null)
     setPendingFile(null)
     setPasteText(isMcq ? toPasteText(paper.questions) : '')
@@ -160,6 +166,16 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
     }
   }
 
+  /** The written paper exactly as it would save — drives the preview and the download. */
+  const writtenDraft: Exam = useMemo(() => {
+    const built = buildWrittenPaper(writtenSections, Math.max(0, Number(marks) || 0), src, newId)
+    return {
+      ...(src ?? { id: 'draft', courseId: course.id, topicId: topic?.id ?? null, totalQuestions: 0, totalMarks: 0, isActive: false, createdBy: '' }),
+      type: 'written', title, instructions, durationMinutes: Math.max(0, Number(duration) || 0),
+      sections: built.sections, questions: built.questions,
+    }
+  }, [writtenSections, marks, src, course.id, topic?.id, title, instructions, duration])
+
   async function save() {
     setError('')
     const t = title.trim()
@@ -170,7 +186,7 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
     }
     const finalQuestions: ExamQuestionItem[] = isMcq
       ? parsed.map((p, i) => ({ id: paper?.questions[i]?.id ?? newId(), sectionId: paper?.questions[i]?.sectionId ?? sections[0]?.id ?? '__new__', text: p.text, options: p.options, correctAnswer: p.correctAnswer }))
-      : writtenParsed.map((text, i) => ({ id: paper?.questions[i]?.id ?? newId(), sectionId: '__new__', text }))
+      : writtenDraft.questions
     if (isMcq) {
       if (finalQuestions.length === 0) { setError('Add at least one question'); return }
       const bad = finalQuestions.findIndex((q) => !q.text.trim() || (q.options ?? []).length !== 4 || q.options!.some((o) => !o.trim()) || !q.correctAnswer || !q.options!.includes(q.correctAnswer))
@@ -190,7 +206,9 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
         void removePaperFile(paper.attachment)
       }
 
-      const { qs, withCounts, totalMarks } = compose(finalQuestions)
+      const { qs, withCounts, totalMarks } = isMcq
+        ? compose(finalQuestions)
+        : { qs: writtenDraft.questions, withCounts: writtenDraft.sections, totalMarks: paperTotal(writtenDraft) }
 
       const data = {
         courseId: course.id,
@@ -202,7 +220,8 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
         questions: qs,
         totalQuestions: qs.length,
         totalMarks,
-        durationMinutes: isMcq ? Math.max(1, Number(duration) || 10) : paper?.durationMinutes ?? 0,
+        durationMinutes: isMcq ? Math.max(1, Number(duration) || 10) : Math.max(0, Number(duration) || 0),
+        ...(isMcq ? {} : { instructions: instructions.trim() }),
         isActive: paper?.isActive ?? false,
         attachment: att ?? null,
         createdBy: paper?.createdBy || firebaseUser?.uid || '',
@@ -236,7 +255,7 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
     questions,
   }
 
-  if (readOnly) return <ReadOnlyView paper={paper} />
+  if (readOnly) return <ReadOnlyView paper={src} subject={course.title} level={levelTitle} />
 
   // ── View mode: just the paper, with one Edit button ──
   if (!editing) {
@@ -246,6 +265,7 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
           <strong>{setLabel ?? title}</strong>
           {notice && <span className="eu-notice">✓ {notice}</span>}
           <span style={{ flex: 1 }} />
+          {!isMcq && writtenCount > 0 && <DownloadPaperButton exam={writtenDraft} subject={course.title} level={levelTitle} />}
           <button type="button" className="btn small primary" onClick={() => { setEditing(true); setNotice('') }}>✏️ Edit</button>
         </div>
         {isMcq ? (
@@ -253,17 +273,13 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
             <McqQuiz key={paper?.id ?? 'new'} exam={previewExam} staff preview onFinished={() => {}} onBackToMap={onClose} />
           </div>
         ) : (
-          <div className="qp-sheet eu-view-sheet">
-            <div className="qp-sheet-title">{title}</div>
+          <div className="eu-view-sheet">
             {attachment && (
-              <div style={{ textAlign: 'center', margin: '0.6rem 0' }}>
+              <div style={{ textAlign: 'center', margin: '0 0 0.6rem' }}>
                 <a className="btn small secondary" href={attachment.url} target="_blank" rel="noreferrer">📄 {attachment.name}</a>
               </div>
             )}
-            {instructions.trim() && <div className="qp-section-caption" style={{ marginTop: '0.8rem' }}>{instructions}</div>}
-            {writtenParsed.map((q, i) => (
-              <div key={i} className="qp-q"><span className="qp-q-num">{i + 1}.</span><div className="qp-q-body"><div className="qp-q-text">{q}</div><div className="qp-answer-space" /></div><span className="qp-marks">[{marks}]</span></div>
-            ))}
+            <PrintablePaper exam={writtenDraft} subject={course.title} level={levelTitle} className="pp-screen" />
           </div>
         )}
       </>
@@ -276,6 +292,7 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
       <div className="eu-set-head">
         <strong>{setLabel ? `Editing ${setLabel}` : 'Editing'}</strong>
         <span style={{ flex: 1 }} />
+        {!isMcq && <DownloadPaperButton exam={writtenDraft} subject={course.title} level={levelTitle} disabled={writtenCount === 0} />}
         {paper?.id && <button type="button" className="btn small ghost eu-danger" onClick={() => void deleteSet()} disabled={saving}>🗑 Delete Paper Set</button>}
       </div>
 
@@ -286,14 +303,24 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
         </label>
         <div className="eu-field eu-total">
           <span>Total questions</span>
-          <strong>{isMcq ? questions.length + parsedOk.length : writtenParsed.length}</strong>
+          <strong>{isMcq ? questions.length + parsedOk.length : writtenCount}</strong>
         </div>
-        {isMcq && (
+        {!isMcq && (
+          <div className="eu-field eu-total">
+            <span>Total marks</span>
+            <strong>{paperTotal(writtenDraft)}</strong>
+          </div>
+        )}
+        {!isMcq && (
           <label className="eu-field">
-            <span>Minutes</span>
-            <input type="number" min={1} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
+            <span>Marks each</span>
+            <input type="number" min={0} value={marks} onChange={(e) => setMarks(Number(e.target.value))} />
           </label>
         )}
+        <label className="eu-field">
+          <span>Minutes</span>
+          <input type="number" min={isMcq ? 1 : 0} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
+        </label>
       </div>
 
       {isMcq ? (
@@ -370,10 +397,7 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
               <textarea className="eu-textarea" value={writtenText} onChange={(e) => setWrittenText(e.target.value)} placeholder="Paste or type questions here..." />
             </div>
             <div className="eu-preview eu-live">
-              {instructions.trim() && <div className="qp-section-caption" style={{ margin: '0 0 0.8rem' }}>{instructions}</div>}
-              {writtenParsed.length === 0 ? <div className="eu-empty">Parsed questions will appear here as you paste or add them</div> : writtenParsed.map((q, i) => (
-                <div key={i} className="qp-q"><span className="qp-q-num">{i + 1}.</span><div className="qp-q-body"><div className="qp-q-text">{q}</div></div><span className="qp-marks">[{marks}]</span></div>
-              ))}
+              {writtenCount === 0 ? <div className="eu-empty">No questions yet</div> : <PrintablePaper exam={writtenDraft} subject={course.title} level={levelTitle} className="pp-screen pp-compact" />}
             </div>
           </div>
         </>
@@ -381,7 +405,7 @@ function PaperSetEditor({ course, kind, topic, paper, readOnly, setLabel, onSave
 
       <div className="eu-footer">
         <span className="eu-count">
-          {isMcq ? `${parsed.length} question${parsed.length === 1 ? '' : 's'}${parsed.length - parsedOk.length ? ` · ${parsed.length - parsedOk.length} need fixing` : ''}` : `${writtenParsed.length} question${writtenParsed.length === 1 ? '' : 's'}${attachment || pendingFile ? ' · file attached' : ''}`}
+          {isMcq ? `${parsed.length} question${parsed.length === 1 ? '' : 's'}${parsed.length - parsedOk.length ? ` · ${parsed.length - parsedOk.length} need fixing` : ''}` : `${writtenCount} question${writtenCount === 1 ? '' : 's'}${attachment || pendingFile ? ' · file attached' : ''}`}
         </span>
         {notice && <span className="eu-notice">✓ {notice}</span>}
         {error && <span className="error small">{error}</span>}
@@ -423,10 +447,7 @@ export function ExamUploadModal({ target, readOnly = false, onChange, onClose }:
     <div className="modal-backdrop glass qp-backdrop" onClick={onClose}>
       <div className="modal qp-modal eu-modal" role="dialog" aria-modal="true" aria-label={heading} onClick={(e) => e.stopPropagation()}>
         <div className="qp-header">
-          <div>
-            <h3 style={{ margin: 0 }}>{heading}</h3>
-            {topic && <div className="muted small">{topic.title}</div>}
-          </div>
+          <h3 className="eu-title">{heading}{topic && <span className="muted"> · {topic.title}</span>}</h3>
           <button type="button" className="modal-glass-close qp-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
@@ -440,8 +461,8 @@ export function ExamUploadModal({ target, readOnly = false, onChange, onClose }:
               </button>
             ))}
             {!readOnly && (
-              <button type="button" className="eu-set add" onClick={() => { setSets((ss) => [...ss, { key: newId(), paper: null }]); setActive(sets.length) }}>
-                + Add Question Paper Set
+              <button type="button" className="eu-set-add" aria-label="Add Question Paper Set" data-tip="Add Question Paper Set" onClick={() => { setSets((ss) => [...ss, { key: newId(), paper: null }]); setActive(sets.length) }}>
+                +
               </button>
             )}
           </div>
@@ -468,8 +489,19 @@ export function ExamUploadModal({ target, readOnly = false, onChange, onClose }:
   )
 }
 
-function ReadOnlyView({ paper }: { paper: Exam | null }) {
+function ReadOnlyView({ paper, subject, level }: { paper: Exam | null; subject: string; level: string }) {
   if (!paper) return <p className="muted" style={{ textAlign: 'center', padding: '2rem 0' }}>Not uploaded yet.</p>
+  if (paper.type !== 'mcq') return (
+    <>
+      {paper.questions.length > 0 && <div className="eu-set-head"><span style={{ flex: 1 }} /><DownloadPaperButton exam={paper} subject={subject} level={level} /></div>}
+      {paper.attachment && (
+        <div style={{ textAlign: 'center' }}>
+          <a className="btn small secondary" href={paper.attachment.url} target="_blank" rel="noreferrer">📄 {paper.attachment.name}</a>
+        </div>
+      )}
+      <div className="eu-view-sheet"><PrintablePaper exam={paper} subject={subject} level={level} className="pp-screen" /></div>
+    </>
+  )
   return (
     <div className="qp-sheet">
       <div className="qp-sheet-title">{paper.title}</div>

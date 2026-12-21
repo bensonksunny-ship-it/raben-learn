@@ -16,6 +16,7 @@ import {
 import { doc, getDoc, onSnapshot } from 'firebase/firestore'
 import { auth, db } from '../firebase/config'
 import { normalizeRoles } from '../lib/roles'
+import { studentCourseIds } from '../lib/studentCourses'
 import type { UserProfile } from '../types'
 
 interface AuthContextValue {
@@ -38,7 +39,7 @@ function mapUserDoc(snap: { id: string; data: () => Record<string, unknown> }): 
     roles: normalizeRoles(d),
     status: d.status as UserProfile['status'],
     createdAt: d.createdAt,
-    courseIds: (d.courseIds as string[]) ?? [],
+    courseIds: studentCourseIds(d),
   }
 }
 

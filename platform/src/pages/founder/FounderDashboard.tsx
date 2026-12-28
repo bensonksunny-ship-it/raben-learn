@@ -46,7 +46,7 @@ async function loadFounderStats(): Promise<FounderStats> {
       .filter((d) => normalizeRoles(d.data()).includes('student'))
       .map((d) => {
         const x = d.data()
-        return { id: d.id, active: x.status !== 'disabled', createdAt: toIso(x.createdAt), courseIds: (x.courseIds as string[]) ?? [] }
+        return { id: d.id, active: x.status !== 'disabled', createdAt: toIso(x.createdAt) }
       }),
     sessions: sessionsSnap.docs.map((d) => {
       const topics = Array.isArray(d.data().activities) ? (d.data().activities as { durationMinutes?: unknown }[]) : []

@@ -13,8 +13,12 @@ import type { Exam, ExamType } from '../types'
  * students' Exams page, and on the Live Class kiosk; an online (MCQ) paper
  * opens to students only inside its scheduled window.
  */
+/** Who a booking is for: everyone taking the subject, one level's students, or picked students. */
+export type ExamTargetType = 'all' | 'group' | 'students'
+
 export interface ExamScheduleEntry {
   id: string
+  /** Also written as `subjectId`. */
   courseId: string
   courseTitle: string
   /** The paper from the subject's Exam Manager — null until one is picked. */
@@ -29,9 +33,42 @@ export interface ExamScheduleEntry {
   notes: string
   createdBy: string
   createdByName: string
+  targetType: ExamTargetType
+  /** 'group' only — "level:<n>", with its display name. */
+  groupId: string | null
+  groupLabel: string
+  /** 'group' / 'students' — the students it was booked for (resolved when saved). Empty for 'all'. */
+  targetIds: string[]
 }
 
-export type ExamScheduleDraft = Omit<ExamScheduleEntry, 'id' | 'createdBy' | 'createdByName'>
+type TargetFields = 'targetType' | 'groupId' | 'groupLabel' | 'targetIds'
+/** Target fields are optional on a draft — leaving them out books it for all students. */
+export type ExamScheduleDraft = Omit<ExamScheduleEntry, 'id' | 'createdBy' | 'createdByName' | TargetFields> & Partial<Pick<ExamScheduleEntry, TargetFields>>
+
+/** The stored shape of a draft — 'all' unless a target is given. */
+function withTarget(d: ExamScheduleDraft) {
+  const targetType: ExamTargetType = d.targetType ?? 'all'
+  return {
+    ...d,
+    subjectId: d.courseId,
+    targetType,
+    groupId: targetType === 'group' ? d.groupId ?? null : null,
+    groupLabel: targetType === 'group' ? d.groupLabel ?? '' : '',
+    targetIds: targetType === 'all' ? [] : [...new Set(d.targetIds ?? [])],
+  }
+}
+
+/** Is this booking meant for this student? (Subject enrollment is checked separately.) */
+export function scheduleIsFor(e: Pick<ExamScheduleEntry, 'targetType' | 'targetIds'>, uid: string): boolean {
+  return e.targetType === 'all' || e.targetIds.includes(uid)
+}
+
+/** "All students", "Basement · 12 students", "3 students". */
+export function targetLabel(e: Pick<ExamScheduleEntry, 'targetType' | 'targetIds' | 'groupLabel'>): string {
+  if (e.targetType === 'all') return 'All students'
+  const n = `${e.targetIds.length} student${e.targetIds.length === 1 ? '' : 's'}`
+  return e.targetType === 'group' && e.groupLabel ? `${e.groupLabel} · ${n}` : n
+}
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
@@ -56,7 +93,14 @@ export function mapExamSchedule(id: string, d: Record<string, unknown>): ExamSch
     notes: str(d.notes),
     createdBy: str(d.createdBy),
     createdByName: str(d.createdByName),
+    ...readTarget(d),
   }
+}
+
+function readTarget(d: Record<string, unknown>): Pick<ExamScheduleEntry, TargetFields> {
+  const ids = Array.isArray(d.targetIds) ? d.targetIds.filter((x): x is string => typeof x === 'string' && x !== '') : []
+  const t = d.targetType === 'group' || d.targetType === 'students' ? d.targetType : 'all'
+  return { targetType: t, groupId: t === 'group' && typeof d.groupId === 'string' ? d.groupId : null, groupLabel: t === 'group' ? str(d.groupLabel) : '', targetIds: t === 'all' ? [] : ids }
 }
 
 /** Every scheduled exam, soonest first. The collection stays small (one doc per
@@ -81,9 +125,10 @@ export async function loadExamSchedules(): Promise<ExamScheduleEntry[]> {
 async function notifyStudents(id: string, draft: ExamScheduleDraft, label: string): Promise<boolean> {
   if (examEnd(draft) < new Date()) return true
   try {
+    const t = withTarget(draft)
     await notifyExamScheduled(id, draft.courseId, {
       title: `${label}: ${draft.courseTitle} — ${draft.examTitle || 'Exam'}`, body: formatExamWhen(draft),
-    })
+    }, t.targetType === 'all' ? undefined : t.targetIds)
     return true
   } catch (e) {
     console.error('Exam saved, but students could not be notified', e)
@@ -93,13 +138,13 @@ async function notifyStudents(id: string, draft: ExamScheduleDraft, label: strin
 
 export async function createExamSchedule(draft: ExamScheduleDraft, by: { uid: string; name: string }): Promise<{ notified: boolean }> {
   const ref = await addDoc(collection(db, 'exam_schedules'), {
-    ...draft, createdBy: by.uid, createdByName: by.name, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    ...withTarget(draft), createdBy: by.uid, createdByName: by.name, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
   return { notified: await notifyStudents(ref.id, draft, 'New exam') }
 }
 
 export async function updateExamSchedule(id: string, draft: ExamScheduleDraft): Promise<{ notified: boolean }> {
-  await updateDoc(doc(db, 'exam_schedules', id), { ...draft, updatedAt: serverTimestamp() })
+  await updateDoc(doc(db, 'exam_schedules', id), { ...withTarget(draft), updatedAt: serverTimestamp() })
   return { notified: await notifyStudents(id, draft, 'Exam updated') }
 }
 

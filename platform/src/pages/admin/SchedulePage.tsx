@@ -12,7 +12,7 @@ import { useLandscapeFullscreen } from '../../hooks/useLandscapeFullscreen'
 import { PriorityScheduler, type PrioritySchedulerHandle, type ScheduleExamOption } from '../../components/manager/PriorityScheduler'
 import { liveClassKioskUrl } from '../../lib/liveClassKiosk'
 import { useAuth } from '../../context/AuthContext'
-import { createExamSchedule, loadExamSchedules, type ExamScheduleEntry } from '../../lib/examSchedule'
+import { createExamSchedule, loadExamSchedules, scheduleIsFor, type ExamScheduleEntry } from '../../lib/examSchedule'
 import { ExamScheduleForm } from '../../components/ExamScheduleForm'
 import {
   autoAssignMissing, courseIdsOnSchedule, loadAllPlaceAssignments, loadStudyPlaces, placeNamesByCourse, savePlaceAssignment, seatsUsed,
@@ -126,8 +126,7 @@ export function SchedulePage({ initialStudentId = null }: { initialStudentId?: s
     const tt = studentTimetableOverride ?? timetable
     const el = studentElectiveOverride ?? electives
     if (!tt) return
-    const student = students.find((s) => s.id === selectedStudentId)
-    const courseIds = courseIdsOnSchedule(tt, el, student?.courseIds ?? [])
+    const courseIds = courseIdsOnSchedule(tt, el)
     const all: AllPlaceAssignments = { ...placeAssignments }
     const before = all[selectedStudentId]
     let cancelled = false
@@ -136,7 +135,7 @@ export function SchedulePage({ initialStudentId = null }: { initialStudentId?: s
       .catch(() => { /* Non-critical — the grid just shows no places. */ })
     return () => { cancelled = true }
     // Keyed on what decides the answer, not on `placeAssignments` (which this writes).
-  }, [selectedStudentId, studyPlaces, loadingOverride, studentTimetableOverride, studentElectiveOverride, timetable, electives, students]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedStudentId, studyPlaces, loadingOverride, studentTimetableOverride, studentElectiveOverride, timetable, electives]) // eslint-disable-line react-hooks/exhaustive-deps
   // Drives the grid's "Add school period" modal from this page's own consolidated
   // toolbar button, now that PriorityScheduler's matching internal row is hidden here.
   const schedulerRef = useRef<PrioritySchedulerHandle>(null)
@@ -579,6 +578,7 @@ export function SchedulePage({ initialStudentId = null }: { initialStudentId?: s
         <ExamScheduleForm
           courses={syllabusCourses}
           entry={examFormEntry === 'new' ? null : examFormEntry}
+          prefill={isOverrideMode ? { targetType: 'students', targetIds: [selectedStudentId] } : undefined}
           onClose={() => setExamFormEntry(null)}
           onSaved={() => { setExamFormEntry(null); void reloadExamSchedules() }}
         />
@@ -622,7 +622,7 @@ export function SchedulePage({ initialStudentId = null }: { initialStudentId?: s
           activityTypes={activityTypes}
           onManageActivityTypes={() => setShowActivityTypesModal(true)}
           exams={scheduleExams}
-          examSchedules={examSchedules}
+          examSchedules={isOverrideMode ? examSchedules.filter((x) => scheduleIsFor(x, selectedStudentId)) : examSchedules}
           onOpenExamSchedule={(entry) => setExamFormEntry(entry)}
           gridStartMin={isOverrideMode && selectedStudent?.isTopTier ? EXTENDED_GRID_START_MIN : undefined}
           gridEndMin={isOverrideMode && selectedStudent?.isTopTier ? EXTENDED_GRID_END_MIN : undefined}
@@ -631,7 +631,9 @@ export function SchedulePage({ initialStudentId = null }: { initialStudentId?: s
             void (async () => {
               try {
                 for (const d of drafts) {
-                  const { notified } = await createExamSchedule(d, { uid: profile?.id ?? '', name: profile?.name ?? '' })
+                  // Booked from one student's timetable → for that student only.
+                  const forWho = isOverrideMode ? { ...d, targetType: 'students' as const, targetIds: [selectedStudentId] } : d
+                  const { notified } = await createExamSchedule(forWho, { uid: profile?.id ?? '', name: profile?.name ?? '' })
                   if (!notified) setError('Exam saved, but students could not be notified.')
                 }
               } catch (e) {

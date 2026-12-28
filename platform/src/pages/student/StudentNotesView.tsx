@@ -15,16 +15,14 @@ interface SubjectTopics { course: Course; topics: { id: string; title: string }[
  * A topic drops off once the student passes its Topic Exam.
  */
 export function StudentNotesView() {
-  const { firebaseUser, profile } = useAuth()
+  const { firebaseUser } = useAuth()
   const uid = firebaseUser?.uid
-  const courseIdsKey = (profile?.courseIds ?? []).join(',')
   const [subjects, setSubjects] = useState<SubjectTopics[] | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     if (!uid) return
     let cancelled = false
-    const mine = courseIdsKey ? courseIdsKey.split(',') : []
     void (async () => {
       try {
         const [coursesSnap, sessionsSnap, results] = await Promise.all([
@@ -33,7 +31,6 @@ export function StudentNotesView() {
           loadStudentResults(uid),
         ])
         const courses = coursesSnap.docs.map(mapCourseDoc)
-          .filter((c) => mine.length === 0 || mine.includes(c.id))
           .sort((a, b) => (a.levelId ?? 99) - (b.levelId ?? 99) || a.title.localeCompare(b.title))
         const sessions = sessionsSnap.docs.map((d) => d.data())
           .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0))
@@ -59,7 +56,7 @@ export function StudentNotesView() {
       }
     })()
     return () => { cancelled = true }
-  }, [uid, courseIdsKey])
+  }, [uid])
 
   return (
     <div className="sn-page">

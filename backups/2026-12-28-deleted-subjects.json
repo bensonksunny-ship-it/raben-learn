@@ -1,0 +1,322 @@
+{
+ "courses": [
+  {
+   "id": "iTNRimtgY8KcxBD8LnOB",
+   "title": "Algebra",
+   "description": "Learning maths",
+   "createdAt": "2026-08-24T09:52:36.781Z"
+  },
+  {
+   "id": "wJzc24Tw8QNRT3oXftxa",
+   "createdAt": "2026-04-22T11:32:32.801Z",
+   "title": "Botany & Ecology",
+   "description": ""
+  }
+ ],
+ "sessions": [
+  {
+   "id": "N9aZaX2vrGyPLsS4imYu",
+   "activities": [
+    {
+     "type": "concept",
+     "title": "Photosynthesis",
+     "id": "edb217a3-a05e-4709-90b1-ff5ec9b303ba",
+     "remark": ""
+    },
+    {
+     "id": "5e840f7f-b03d-42d1-b8c5-cde078549bcb",
+     "type": "implementation",
+     "remark": "",
+     "title": "Sunlight Placement"
+    },
+    {
+     "type": "exercise",
+     "id": "bbb532e4-78d0-4d7e-8daa-14579ffb87b3",
+     "remark": "",
+     "title": "Shadow Drawing"
+    }
+   ],
+   "courseId": "wJzc24Tw8QNRT3oXftxa",
+   "courseName": "Botany & Ecology",
+   "title": "Session 4: Energy from Above",
+   "order": 3,
+   "createdAt": "2026-04-22T13:00:07.008Z"
+  },
+  {
+   "id": "NdGIDs0S0rX6uAqnOurr",
+   "order": 4,
+   "title": "Session 5: The Tiny Caretaker",
+   "updatedAt": "2026-05-11T10:01:45.578Z",
+   "courseId": "wJzc24Tw8QNRT3oXftxa",
+   "courseName": "Botany & Ecology",
+   "createdAt": "2026-04-22T13:00:07.070Z",
+   "activities": [
+    {
+     "remark": "",
+     "id": "acd45fc5-7502-439d-802e-23e447aebe5e",
+     "type": "concept",
+     "title": "Ecosystem Balance"
+    },
+    {
+     "type": "exercise",
+     "title": "Observation Journal",
+     "id": "fdb05d1b-30f1-45a8-aa61-293ea734e4d5",
+     "remark": ""
+    },
+    {
+     "remark": "",
+     "id": "5a389aed-b04a-4420-846d-bbc5683e9ce3",
+     "title": "The Mold Hunt",
+     "type": "exercise"
+    }
+   ]
+  },
+  {
+   "id": "SHdWhRGfipBUsssqd4Kd",
+   "updatedAt": "2026-08-24T09:53:06.162Z",
+   "courseId": "wJzc24Tw8QNRT3oXftxa",
+   "order": 1,
+   "title": "Session 2: The Green Inhabitants",
+   "activities": [
+    {
+     "type": "concept",
+     "id": "d5e5abc2-a2d7-48c9-9ac0-977aed8dcd94",
+     "title": "Plant Anatomy",
+     "completed": true,
+     "remark": ""
+    },
+    {
+     "remark": "",
+     "title": "Planting Moss & Ferns",
+     "id": "ca2b7a9d-1d68-41e3-8a75-09f4c8246d5c",
+     "type": "exercise"
+    },
+    {
+     "title": "Leaf Matching",
+     "type": "exercise",
+     "remark": "",
+     "id": "db97bff3-ee04-4ed0-87a9-aa691235f08b"
+    }
+   ],
+   "createdAt": "2026-04-22T13:00:06.906Z",
+   "courseName": "Botany & Ecology"
+  },
+  {
+   "id": "Uey5Bl10Ksh8Rn52D6dH",
+   "courseId": "wJzc24Tw8QNRT3oXftxa",
+   "createdAt": "2026-04-22T13:00:06.967Z",
+   "courseName": "Botany & Ecology",
+   "activities": [
+    {
+     "id": "0009eed8-496d-4aa9-bfb8-8012312037af",
+     "remark": "",
+     "title": "The Water Cycle",
+     "completed": true,
+     "type": "concept"
+    },
+    {
+     "remark": "",
+     "title": "Sealing the System",
+     "type": "exercise",
+     "id": "45e07775-a049-4004-84c1-3b85dbda8b25"
+    },
+    {
+     "type": "exercise",
+     "id": "2bffdc93-a943-4502-a287-b145997df235",
+     "title": "Find the Fog",
+     "remark": ""
+    }
+   ],
+   "order": 2,
+   "title": "Session 3: The Magic of Water",
+   "updatedAt": "2026-07-24T09:08:24.161Z"
+  },
+  {
+   "id": "V19r2CPpq82yKxfeO1Ym",
+   "order": 0,
+   "courseId": "wJzc24Tw8QNRT3oXftxa",
+   "title": "Session 1: The Foundation",
+   "createdAt": "2026-04-22T13:00:06.829Z",
+   "courseName": "Botany & Ecology",
+   "activities": [
+    {
+     "remark": "",
+     "title": "What is Abiotic?",
+     "id": "06e20ac8-a110-474f-8e97-4e653a155d1d",
+     "type": "concept"
+    },
+    {
+     "remark": "",
+     "id": "7f887349-3e3c-43ab-8e6f-75e33550c071",
+     "title": "Building the Layers",
+     "type": "exercise"
+    },
+    {
+     "id": "4026d20c-ee53-47a7-8ce3-3dcc1f552604",
+     "type": "exercise",
+     "title": "Soil Touch Test",
+     "remark": ""
+    }
+   ],
+   "updatedAt": "2026-08-30T17:44:51.795Z"
+  },
+  {
+   "id": "zc5AF5OhEnj4bGWxuhxw",
+   "title": "Solve For x goal",
+   "order": 1,
+   "updatedAt": "2026-08-26T16:25:44.095Z",
+   "activities": [
+    {
+     "remark": "X",
+     "title": "Math",
+     "type": "exercise",
+     "id": "dcd461c8-72e3-4452-a13c-12eee6b19c01",
+     "completed": true
+    }
+   ],
+   "courseName": "Algebra",
+   "courseId": "iTNRimtgY8KcxBD8LnOB",
+   "createdAt": "2026-08-24T10:01:40.503Z"
+  }
+ ],
+ "users": [
+  {
+   "id": "6pQa9GWhrPTUwJdCuq8kBjR5dYq1",
+   "createdAt": "2026-09-01T15:36:02.161Z",
+   "centreIds": [],
+   "firstLogin": false,
+   "courseId": "iTNRimtgY8KcxBD8LnOB",
+   "status": "active",
+   "courseIds": [
+    "iTNRimtgY8KcxBD8LnOB"
+   ],
+   "name": "Angel",
+   "email": "angelthapa@gmail.com",
+   "roles": [
+    "student"
+   ],
+   "centreId": null,
+   "qrToken": "cc30471f-296a-4399-9b7b-e31b18783de7"
+  },
+  {
+   "id": "GeYhXbRQfvM37Ow6IUqWOfYRFdK2",
+   "isTopTier": false,
+   "centreId": null,
+   "courseIds": [
+    "wJzc24Tw8QNRT3oXftxa"
+   ],
+   "firstLogin": false,
+   "courseId": "wJzc24Tw8QNRT3oXftxa",
+   "status": "active",
+   "centreIds": [],
+   "email": "AaronRabenBenson@gmail.com",
+   "roles": [
+    "student"
+   ],
+   "name": "Aaron Raben Benson",
+   "createdAt": "2026-04-21T08:13:14.024Z",
+   "qrToken": "6dfa4dc9-bd7b-4b5a-a3df-eee837b38247"
+  }
+ ],
+ "students": [
+  {
+   "id": "6pQa9GWhrPTUwJdCuq8kBjR5dYq1",
+   "completedCount": 0,
+   "totalCount": 0,
+   "centreId": "",
+   "progressPercentage": 0,
+   "courseId": "iTNRimtgY8KcxBD8LnOB",
+   "studentId": "6pQa9GWhrPTUwJdCuq8kBjR5dYq1"
+  },
+  {
+   "id": "GeYhXbRQfvM37Ow6IUqWOfYRFdK2",
+   "centreId": "",
+   "progressPercentage": 0,
+   "courseId": "wJzc24Tw8QNRT3oXftxa",
+   "totalCount": 0,
+   "studentId": "GeYhXbRQfvM37Ow6IUqWOfYRFdK2",
+   "completedCount": 0
+  }
+ ],
+ "study_place_assignments": [
+  {
+   "id": "6pQa9GWhrPTUwJdCuq8kBjR5dYq1",
+   "updatedAt": "2026-11-30T05:20:05.269Z",
+   "byCourseId": {
+    "88GvFcyIrkBf1anthMO5": "kGygbYLKbMQBIeNgsHbR",
+    "VNfgyBnacSwaI5nAoq61": "kGygbYLKbMQBIeNgsHbR",
+    "FxlsLRhumfg89yRHr7Zv": "kGygbYLKbMQBIeNgsHbR",
+    "iTNRimtgY8KcxBD8LnOB": "tMudTUi0tFClDjSr7Akl"
+   }
+  },
+  {
+   "id": "8ljHJeWbR7hMTMevKJcDMIYXQ643",
+   "updatedAt": "2026-11-30T05:20:07.960Z",
+   "byCourseId": {
+    "VNfgyBnacSwaI5nAoq61": "kGygbYLKbMQBIeNgsHbR",
+    "88GvFcyIrkBf1anthMO5": "kGygbYLKbMQBIeNgsHbR",
+    "iTNRimtgY8KcxBD8LnOB": "tMudTUi0tFClDjSr7Akl",
+    "FxlsLRhumfg89yRHr7Zv": "kGygbYLKbMQBIeNgsHbR"
+   }
+  },
+  {
+   "id": "GeYhXbRQfvM37Ow6IUqWOfYRFdK2",
+   "updatedAt": "2026-12-03T06:34:59.035Z",
+   "byCourseId": {
+    "88GvFcyIrkBf1anthMO5": "kGygbYLKbMQBIeNgsHbR",
+    "FxlsLRhumfg89yRHr7Zv": "kGygbYLKbMQBIeNgsHbR",
+    "iTNRimtgY8KcxBD8LnOB": "kGygbYLKbMQBIeNgsHbR",
+    "wJzc24Tw8QNRT3oXftxa": "kGygbYLKbMQBIeNgsHbR",
+    "VNfgyBnacSwaI5nAoq61": "kGygbYLKbMQBIeNgsHbR"
+   }
+  },
+  {
+   "id": "Rio7S16v3ERSXSqPWiPk7eem2S82",
+   "byCourseId": {
+    "VNfgyBnacSwaI5nAoq61": "kGygbYLKbMQBIeNgsHbR",
+    "iTNRimtgY8KcxBD8LnOB": "uSMkF8RG5lPN72CbYvZ4"
+   },
+   "updatedAt": "2026-11-30T05:20:13.919Z"
+  },
+  {
+   "id": "WHPULT20TCN4tRhlGiZqKRAxWGW2",
+   "byCourseId": {
+    "AZFDubQKwFDcozYrj9Wk": "kGygbYLKbMQBIeNgsHbR",
+    "88GvFcyIrkBf1anthMO5": "kGygbYLKbMQBIeNgsHbR",
+    "iTNRimtgY8KcxBD8LnOB": "AqppFuENlSVxjXfTDDx2",
+    "FxlsLRhumfg89yRHr7Zv": "kGygbYLKbMQBIeNgsHbR",
+    "VNfgyBnacSwaI5nAoq61": "kGygbYLKbMQBIeNgsHbR"
+   },
+   "updatedAt": "2026-12-03T08:58:40.759Z"
+  },
+  {
+   "id": "ZisZqYhvSVfIYwNqwsxrwiL3oF62",
+   "byCourseId": {
+    "88GvFcyIrkBf1anthMO5": "kGygbYLKbMQBIeNgsHbR",
+    "iTNRimtgY8KcxBD8LnOB": "kGygbYLKbMQBIeNgsHbR",
+    "FxlsLRhumfg89yRHr7Zv": "kGygbYLKbMQBIeNgsHbR"
+   },
+   "updatedAt": "2026-12-03T08:47:45.517Z"
+  },
+  {
+   "id": "hVQXmZLXBxObmhs1qcCpkTfDpzp1",
+   "byCourseId": {
+    "VNfgyBnacSwaI5nAoq61": "kGygbYLKbMQBIeNgsHbR",
+    "88GvFcyIrkBf1anthMO5": "kGygbYLKbMQBIeNgsHbR",
+    "iTNRimtgY8KcxBD8LnOB": "uSMkF8RG5lPN72CbYvZ4",
+    "FxlsLRhumfg89yRHr7Zv": "kGygbYLKbMQBIeNgsHbR"
+   },
+   "updatedAt": "2026-11-30T05:20:59.754Z"
+  }
+ ],
+ "course_history": [
+  {
+   "id": "K0yNt6pOp3n6XFjkZEA4",
+   "courseId": "iTNRimtgY8KcxBD8LnOB",
+   "completedAt": "2026-12-03T06:28:36.568Z",
+   "totalItems": 1,
+   "courseName": "Algebra",
+   "studentId": "hVQXmZLXBxObmhs1qcCpkTfDpzp1"
+  }
+ ]
+}

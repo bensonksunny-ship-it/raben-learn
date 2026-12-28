@@ -135,21 +135,20 @@ export function StudentDashboard() {
   })
 
   // Courses — only for an old `?view=course` link's popup.
-  const courseIdsKey = (profile?.courseIds ?? []).join(',')
+  // Every subject applies to every student.
   useEffect(() => {
     if (!uid) return
     let cancelled = false
-    const courseIds = courseIdsKey ? courseIdsKey.split(',') : []
     getDocs(collection(db, 'courses'))
       .then((snap) => {
         if (cancelled) return
         const list: Course[] = []
-        snap.forEach((d) => { if (courseIds.length === 0 || courseIds.includes(d.id)) list.push(mapCourseDoc(d)) })
+        snap.forEach((d) => { list.push(mapCourseDoc(d)) })
         setCourses(list)
       })
       .catch((e) => console.error('StudentDashboard load failed', e))
     return () => { cancelled = true }
-  }, [uid, courseIdsKey])
+  }, [uid])
 
 
 

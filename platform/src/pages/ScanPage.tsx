@@ -46,7 +46,6 @@ export default function ScanPage() {
 
   const [studentName, setStudentName] = useState('')
   const [studentEmail, setStudentEmail] = useState('')
-  const [courseTitles, setCourseTitles] = useState<string[]>([])
   const [scheduleRows, setScheduleRows] = useState<ScheduleRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -79,16 +78,6 @@ export default function ScanPage() {
         const studentData = studentSnap.data()
         setStudentName((studentData.name as string) || 'Student')
         setStudentEmail((studentData.email as string) || '')
-
-        const courseIds = Array.isArray(studentData.courseIds)
-          ? (studentData.courseIds as unknown[]).filter((c): c is string => typeof c === 'string' && c.length > 0)
-          : []
-        if (courseIds.length > 0) {
-          const courseSnaps = await Promise.all(courseIds.map((id) => getDoc(doc(db, 'courses', id))))
-          if (!cancelled) {
-            setCourseTitles(courseSnaps.filter((s) => s.exists()).map((s) => (s.data().title as string) || 'Untitled course'))
-          }
-        }
 
         const weekday = todayWeekday()
         if (!weekday) { setOutcome({ kind: 'no-school' }); return }
@@ -191,10 +180,8 @@ export default function ScanPage() {
     return <ScanShell><p className="error">{error}</p></ScanShell>
   }
 
-  const details = (studentEmail || courseTitles.length > 0) && (
-    <p className="muted small" style={{ margin: '0 0 1rem' }}>
-      {[studentEmail, courseTitles.join(', ')].filter(Boolean).join(' · ')}
-    </p>
+  const details = studentEmail && (
+    <p className="muted small" style={{ margin: '0 0 1rem' }}>{studentEmail}</p>
   )
 
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes()

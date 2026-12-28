@@ -2,7 +2,6 @@ import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc
 import { db } from '../firebase/config'
 import { devWarn } from './devLog'
 import { normalizeRoles } from './roles'
-import { studentCourseIds } from './studentCourses'
 
 /** One in-app message for one student (`notifications/{scheduleId}_{userId}`).
  *  The id is fixed per exam, so a rescheduled exam replaces its old message. */
@@ -25,18 +24,10 @@ async function commitAll<T>(items: T[], apply: (batch: WriteBatch, item: T) => v
   }
 }
 
-async function enrolledStudentIds(courseId: string): Promise<string[]> {
-  const users = collection(db, 'users')
-  const [byList, byLegacy] = await Promise.all([
-    getDocs(query(users, where('courseIds', 'array-contains', courseId))),
-    getDocs(query(users, where('courseId', '==', courseId))),
-  ])
-  const ids = new Set<string>()
-  for (const d of [...byList.docs, ...byLegacy.docs]) {
-    const data = d.data()
-    if (data.status !== 'disabled' && normalizeRoles(data).includes('student') && studentCourseIds(data).includes(courseId)) ids.add(d.id)
-  }
-  return [...ids]
+/** Every active student — every subject applies to every student. */
+async function allStudentIds(): Promise<string[]> {
+  const snap = await getDocs(collection(db, 'users'))
+  return snap.docs.filter((d) => { const data = d.data(); return data.status !== 'disabled' && normalizeRoles(data).includes('student') }).map((d) => d.id)
 }
 
 async function existingRefs(scheduleId: string): Promise<DocumentReference[]> {
@@ -44,10 +35,11 @@ async function existingRefs(scheduleId: string): Promise<DocumentReference[]> {
   return snap.docs.map((d) => d.ref)
 }
 
-/** Tell every student enrolled in the subject; drop messages to students it no longer concerns. */
-export async function notifyExamScheduled(scheduleId: string, courseId: string, msg: { title: string; body: string }): Promise<void> {
-  const [ids, old] = await Promise.all([enrolledStudentIds(courseId), existingRefs(scheduleId)])
-  if (ids.length === 0) devWarn('exam scheduled, but no student is enrolled in this subject', { scheduleId, courseId })
+/** Tell every student (or just `onlyIds`); drop messages to students it no longer concerns. */
+/** `onlyIds` — a booking for a group / picked students: tell just them. */
+export async function notifyExamScheduled(scheduleId: string, courseId: string, msg: { title: string; body: string }, onlyIds?: string[]): Promise<void> {
+  const [ids, old] = await Promise.all([onlyIds ? Promise.resolve(onlyIds) : allStudentIds(), existingRefs(scheduleId)])
+  if (ids.length === 0) devWarn('exam scheduled, but there are no students to notify', { scheduleId, courseId })
   const keep = new Set(ids.map((uid) => `${scheduleId}_${uid}`))
   await commitAll(ids, (batch, uid) => batch.set(doc(db, 'notifications', `${scheduleId}_${uid}`), {
     userId: uid, scheduleId, courseId, ...msg, link: '/exam', read: false, createdAt: serverTimestamp(),

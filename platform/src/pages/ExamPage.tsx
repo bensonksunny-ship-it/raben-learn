@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
+import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { useAuth } from '../context/AuthContext'
-import { examAvailability, examEnd, examStart, formatExamWhen, loadExamSchedules, scheduleBadge, type ExamAvailability, type ExamScheduleEntry } from '../lib/examSchedule'
+import { examAvailability, examEnd, examStart, formatExamWhen, loadExamSchedules, scheduleBadge, scheduleIsFor, type ExamAvailability, type ExamScheduleEntry } from '../lib/examSchedule'
 import { devWarn } from '../lib/devLog'
 import { formatFirebaseError } from '../lib/formatFirebaseError'
 import type { Exam, ExamAttempt } from '../types'
@@ -22,7 +22,7 @@ interface Row {
  * have already taken. A scheduled online paper opens only during its slot.
  */
 export default function ExamPage() {
-  const { profile, firebaseUser } = useAuth()
+  const { firebaseUser } = useAuth()
   const [rows, setRows] = useState<Row[]>([])
   const [upcoming, setUpcoming] = useState<ExamScheduleEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -30,38 +30,34 @@ export default function ExamPage() {
 
   useEffect(() => {
     void load()
-  }, [profile?.courseIds, firebaseUser?.uid])
+  }, [firebaseUser?.uid])
 
   async function load() {
-    const courseIds = profile?.courseIds ?? []
     if (!firebaseUser?.uid) { setLoading(false); return }
-    if (courseIds.length === 0) {
-      if (profile) devWarn('student has no subjects, so no exams can match', firebaseUser.uid)
-      setUpcoming([]); setRows([]); setLoading(false); return
-    }
     setLoading(true); setError('')
     try {
-      const [attemptsSnap, allSchedules] = await Promise.all([
+      // Every subject applies to every student.
+      const [attemptsSnap, allSchedules, coursesSnap] = await Promise.all([
         getDocs(query(collection(db, 'examAttempts'), where('studentId', '==', firebaseUser.uid))),
         loadExamSchedules(),
+        getDocs(collection(db, 'courses')),
       ])
+      const courseIds = coursesSnap.docs.map((d) => d.id)
+      const titleOf = new Map(coursesSnap.docs.map((d) => [d.id, (d.data().title as string) || d.id]))
       const attemptsByExam = new Map<string, ExamAttempt>()
       attemptsSnap.forEach((d) => {
         const a = { id: d.id, ...(d.data() as Omit<ExamAttempt, 'id'>) }
         attemptsByExam.set(a.examId, a)
       })
-      const schedules = allSchedules.filter((s) => courseIds.includes(s.courseId))
-      if (schedules.length === 0) devWarn('no schedule matches this student’s subjects', { courseIds, scheduled: allSchedules.map((s) => s.courseId) })
+      const schedules = allSchedules.filter((s) => scheduleIsFor(s, firebaseUser.uid))
+      if (schedules.length === 0) devWarn('no exam is scheduled for this student', { scheduled: allSchedules.length })
       const now = new Date()
       setUpcoming(schedules.filter((s) => examEnd(s) >= now))
 
       const out: Row[] = []
       for (const courseId of courseIds) {
-        const [courseSnap, examsSnap] = await Promise.all([
-          getDoc(doc(db, 'courses', courseId)),
-          getDocs(query(collection(db, 'courses', courseId, 'exams'), where('type', '==', 'mcq'))),
-        ])
-        const courseTitle = courseSnap.exists() ? ((courseSnap.data().title as string) ?? courseId) : courseId
+        const examsSnap = await getDocs(query(collection(db, 'courses', courseId, 'exams'), where('type', '==', 'mcq')))
+        const courseTitle = titleOf.get(courseId) ?? courseId
         examsSnap.forEach((d) => {
           const exam = { id: d.id, ...(d.data() as Omit<Exam, 'id'>) }
           const attempt = attemptsByExam.get(exam.id) ?? null

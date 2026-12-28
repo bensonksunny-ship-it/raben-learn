@@ -4,7 +4,7 @@ import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, where
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { shuffleArray } from '../../lib/examUtils'
-import { examAvailability, formatExamWhen, loadExamSchedules, type ExamScheduleEntry } from '../../lib/examSchedule'
+import { examAvailability, formatExamWhen, loadExamSchedules, scheduleIsFor, type ExamScheduleEntry } from '../../lib/examSchedule'
 import type { Exam, ExamAttempt } from '../../types'
 
 export default function ExamInstructions() {
@@ -32,7 +32,7 @@ export default function ExamInstructions() {
         getDocs(query(collection(db, 'examAttempts'), where('studentId', '==', firebaseUser.uid), where('examId', '==', examId))),
         loadExamSchedules().catch(() => [] as ExamScheduleEntry[]),
       ])
-      setSchedules(allSchedules.filter((x) => x.examId === examId))
+      setSchedules(allSchedules.filter((x) => x.examId === examId && scheduleIsFor(x, firebaseUser.uid)))
       if (courseSnap.exists()) setCourseTitle((courseSnap.data().title as string) ?? '')
       if (examSnap.exists()) setExam({ id: examSnap.id, ...(examSnap.data() as Omit<Exam, 'id'>) })
 

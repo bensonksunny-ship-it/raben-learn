@@ -66,6 +66,20 @@ export function pathStatuses(courses: Course[], papersByCourse: Map<string, Exam
 }
 
 /**
+ * The subjects a student is on right now: their current level (the first one
+ * whose subjects' Main Exams aren't all passed — the roadmap's rule) and, in it,
+ * the subjects whose Main Exam they haven't passed yet. Empty once every level is done.
+ */
+export function currentSubjectIds(courses: Course[], papersByCourse: Map<string, Exam[]>, results: Map<string, ExamResult>): string[] {
+  for (const levelId of LEVELS) {
+    const subjects = courses.filter((c) => c.levelId === levelId)
+    const left = subjects.filter((c) => !splitPapers(papersByCourse.get(c.id) ?? []).main.some((p) => results.get(p.id)?.passed === true))
+    if (left.length > 0) return left.map((c) => c.id)
+  }
+  return []
+}
+
+/**
  * Staff opening one paper for one student (`exam_access/{examId}_{studentId}`).
  * The doc existing = open. A student's finished attempt removes it, so a
  * retake needs staff to open it again.

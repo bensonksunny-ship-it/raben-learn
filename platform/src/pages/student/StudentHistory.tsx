@@ -51,11 +51,9 @@ export function StudentHistory() {
         }
         byCourse.set(cid, c)
       })
-      const courseIds = profile?.courseIds ?? []
       coursesSnap.forEach((d) => {
         const c = byCourse.get(d.id)
         if (recorded.has(d.id) || !c || c.total === 0 || c.done < c.total) return
-        if (courseIds.length > 0 && !courseIds.includes(d.id)) return
         list.push({ id: `derived_${d.id}`, courseId: d.id, courseName: mapCourseDoc(d).title, completedAt: c.last, totalItems: c.total })
       })
 

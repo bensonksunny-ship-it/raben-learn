@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { collection, doc, getDocs, orderBy, query, setDoc, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, getDocs, orderBy, query, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { callCreateUser, callDeleteUser, callDisableUser, callUpdateUser } from '../../lib/adminGcfCallables'
 import { formatFirebaseError } from '../../lib/formatFirebaseError'
 import { mapUserDoc, avatarClass } from '../../lib/userUtils'
 import { mapCourseDoc } from '../../lib/courses'
-import { readTopicsFromSessionDoc } from '../../lib/topics'
 import { useAuth } from '../../context/AuthContext'
-import type { Course, Session, UserProfile } from '../../types'
+import type { Course, UserProfile } from '../../types'
+import { StudentStatsPanel } from '../../components/StudentStatsPanel'
 import { EmptyState } from '../../components/EmptyState'
 import { StudentApplicationForm, ApplicationStatusTag } from '../../components/StudentApplicationForm'
 import {
@@ -51,12 +51,7 @@ export function StudentsPage() {
   const [appStatuses, setAppStatuses] = useState<Record<string, ApplicationStatus>>({})
   const [editRequested, setEditRequested] = useState<Set<string>>(new Set())
   const [generatingQr, setGeneratingQr] = useState(false)
-  const [selectedCourseForSyllabus, setSelectedCourseForSyllabus] = useState<string | null>(null)
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [syllabusLoading, setSyllabusLoading] = useState(false)
-  const [addCourseId, setAddCourseId] = useState('')
 
-  const [saving, setSaving] = useState(false)
   /** "+ New Student" / an applicant opened from the Applications tab — the full
    *  application form, saved to `applicants` (no account until recruited). */
   const [applicantFormId, setApplicantFormId] = useState<string | null>(null)
@@ -114,35 +109,9 @@ export function StudentsPage() {
 
   function openStudentDetail(student: UserProfile) {
     setSelectedStudent((prev) => prev?.id === student.id ? null : student)
-    setSelectedCourseForSyllabus(null)
-    setSessions([])
   }
 
-  async function loadSyllabus(courseId: string) {
-    setSyllabusLoading(true); setSessions([])
-    try {
-      const snap = await getDocs(query(collection(db, 'sessions'), where('courseId', '==', courseId)))
-      const list: Session[] = []
-      snap.forEach((d) => {
-        const x = d.data()
-        list.push({
-          id: d.id,
-          title: (x.title as string) ?? '',
-          subtitle: (x.subtitle as string) ?? '',
-          courseId: (x.courseId as string) ?? null,
-          courseName: (x.courseName as string) ?? '',
-          order: Number(x.order ?? 0),
-          activities: readTopicsFromSessionDoc(x.activities),
-        })
-      })
-      list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title))
-      setSessions(list)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load syllabus')
-    } finally {
-      setSyllabusLoading(false)
-    }
-  }
+
 
   /**
    * "Recruit Student": creates the login account (Cloud Function, same as the old
@@ -234,20 +203,6 @@ export function StudentsPage() {
       setStudents((prev) => prev.map((x) => (x.id === u.id ? { ...x, isTopTier: next } : x)))
       setSelectedStudent((prev) => (prev && prev.id === u.id ? { ...prev, isTopTier: next } : prev))
     } catch (err: unknown) { setError(formatFirebaseError(err, 'Failed')) }
-  }
-
-  async function saveCourses(u: UserProfile, nextCourseIds: string[]) {
-    if (!canManage) return
-    setError(''); setSaving(true)
-    try {
-      await callUpdateUser({ uid: u.id, courseIds: nextCourseIds, courseId: nextCourseIds[0] ?? null, centreIds: [], centreId: null })
-      await updateDoc(doc(db, 'users', u.id), { courseIds: nextCourseIds })
-      await load()
-    } catch (err: unknown) {
-      setError(formatFirebaseError(err, 'Update failed'))
-    } finally {
-      setSaving(false)
-    }
   }
 
   const courseLabel = (cids: string[]) =>
@@ -515,10 +470,6 @@ export function StudentsPage() {
                   {statusLabel(s.status)}
                 </span>
               </div>
-              {(s.courseIds ?? []).length > 0
-                ? <div className="user-card-courses" title={courseLabel(s.courseIds ?? [])}>📘 {courseLabel(s.courseIds ?? [])}</div>
-                : <div className="muted small">No courses assigned</div>
-              }
             </div>
           </div>
         ))}
@@ -575,114 +526,7 @@ export function StudentsPage() {
             </div>
           </div>
 
-          <h3 style={{ marginBottom: '0.9rem' }}>Courses</h3>
-          {(selectedStudent.courseIds ?? []).length === 0
-            ? <p className="muted" style={{ marginBottom: '0.75rem' }}>No courses assigned.</p>
-            : (
-              <div className="course-grid" style={{ marginBottom: '1rem' }}>
-                {(selectedStudent.courseIds ?? []).map((cid) => {
-                  const course = courses.find((c) => c.id === cid)
-                  if (!course) return null
-                  const isActive = selectedCourseForSyllabus === cid
-                  return (
-                    <div
-                      key={cid}
-                      style={{
-                        background: isActive ? '#f0f4ff' : 'var(--surface)',
-                        border: `1.5px solid ${isActive ? 'var(--primary)' : 'var(--border)'}`,
-                        borderRadius: 'var(--radius)',
-                        transition: 'all 0.15s',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => { setSelectedCourseForSyllabus(cid); void loadSyllabus(cid) }}
-                        style={{ width: '100%', textAlign: 'left', cursor: 'pointer', background: 'none', border: 'none', padding: '1rem 1.25rem', fontFamily: 'inherit' }}
-                      >
-                        <div style={{ fontWeight: 700, fontSize: '1rem', color: isActive ? 'var(--primary)' : 'var(--text)' }}>
-                          📘 {course.title}
-                        </div>
-                        {isActive && <div className="muted small" style={{ marginTop: '0.2rem' }}>▸ Viewing syllabus</div>}
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          }
-
-          {canManage && (() => {
-            const unassigned = courses.filter((c) => !(selectedStudent.courseIds ?? []).includes(c.id))
-            return (
-              <div className="row" style={{ marginBottom: '1.25rem' }}>
-                <select
-                  value={addCourseId}
-                  onChange={(e) => setAddCourseId(e.target.value)}
-                  style={{ maxWidth: 280 }}
-                  disabled={unassigned.length === 0}
-                >
-                  <option value="">{unassigned.length === 0 ? 'All courses assigned' : 'Select course to add…'}</option>
-                  {unassigned.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-                </select>
-                <button
-                  type="button"
-                  className="btn primary small"
-                  disabled={!addCourseId || saving}
-                  onClick={() => {
-                    if (!addCourseId) return
-                    void saveCourses(selectedStudent, [...(selectedStudent.courseIds ?? []), addCourseId])
-                    setAddCourseId('')
-                  }}
-                >
-                  + Add Course
-                </button>
-              </div>
-            )
-          })()}
-
-          {selectedCourseForSyllabus && (
-            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border)' }}>
-              <h3 style={{ marginBottom: '0.9rem' }}>
-                📝 Syllabus — {courses.find((c) => c.id === selectedCourseForSyllabus)?.title}
-              </h3>
-              {syllabusLoading ? <p className="muted">Loading syllabus…</p> : null}
-              {!syllabusLoading && sessions.length === 0 ? <p className="muted">No sessions found.</p> : null}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {sessions.map((session) => (
-                  <div key={session.id} className="syllabus-lesson" style={{ padding: '1rem 1.1rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                      <strong style={{ fontSize: '1.05rem' }}>{session.order ? `${session.order}. ` : ''}{session.title}</strong>
-                      <span className="muted small">{session.activities.length} topic{session.activities.length === 1 ? '' : 's'}</span>
-                    </div>
-                    {session.activities.length === 0 ? (
-                      <p className="muted small" style={{ margin: 0 }}>No topics.</p>
-                    ) : (
-                      <ol style={{ margin: '0.25rem 0 0', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                        {session.activities.map((topic, idx) => {
-                          const colors = topic.type === 'concept'
-                            ? { bg: '#ede9fe', text: '#5b21b6' }
-                            : { bg: '#dcfce7', text: '#166534' }
-                          return (
-                            <li key={topic.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.97rem' }}>
-                              <span className="muted small" style={{ width: '1.4rem', textAlign: 'center', flexShrink: 0 }}>{idx + 1}</span>
-                              <span style={{ background: colors.bg, color: colors.text, padding: '0.12rem 0.55rem', borderRadius: 999, fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-                                {topic.type === 'concept' ? 'Concept' : 'Exercise'}
-                              </span>
-                              <span>
-                                {topic.title}
-                                {topic.remark ? <span className="muted"> — {topic.remark}</span> : null}
-                              </span>
-                              {topic.completed ? <span style={{ color: '#10b981', fontWeight: 700, fontSize: '0.8rem' }}>✓ Done</span> : null}
-                            </li>
-                          )
-                        })}
-                      </ol>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <StudentStatsPanel key={selectedStudent.id} studentId={selectedStudent.id} courses={courses} />
         </section>
       )}
 

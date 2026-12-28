@@ -71,7 +71,7 @@ interface SuggestedItem {
 }
 
 export function StudentDailyPlanner() {
-  const { firebaseUser, profile } = useAuth()
+  const { firebaseUser } = useAuth()
   const uid = firebaseUser?.uid
   const [date, setDate] = useState(todayStr())
   const [plan, setPlan] = useState<DailyPlan | null>(null)
@@ -307,8 +307,7 @@ export function StudentDailyPlanner() {
 
   const totalItems = plan?.items.length ?? 0
   const doneItems = plan?.items.filter((i) => i.done).length ?? 0
-  const defaultCourseIds = profile?.courseIds ?? []
-  const defaultCourses = defaultCourseIds.length ? courses.filter((c) => defaultCourseIds.includes(c.id)) : courses
+  const defaultCourses = courses
   const planStartMin = plan?.startTime ? timeStrToMinutes(plan.startTime) : null
 
   // Older items have no slot: place them by the old start-time schedule, else in the morning.

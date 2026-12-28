@@ -8,8 +8,7 @@ import { LandscapePrompt } from '../../components/LandscapePrompt'
 import { LandscapeExitButton } from '../../components/LandscapeExitButton'
 import { useLandscapeFullscreen } from '../../hooks/useLandscapeFullscreen'
 import { PriorityScheduler } from '../../components/manager/PriorityScheduler'
-import { loadExamSchedules, type ExamScheduleEntry } from '../../lib/examSchedule'
-import { studentCourseIds } from '../../lib/studentCourses'
+import { loadExamSchedules, scheduleIsFor, type ExamScheduleEntry } from '../../lib/examSchedule'
 import { autoAssignMissing, courseIdsOnSchedule, loadAllPlaceAssignments, loadStudyPlaces, placeNamesByCourse, type AllPlaceAssignments } from '../../lib/studyPlaces'
 import {
   todayStr, addDays, mondayOf, loadEffectiveWeekSchedule,
@@ -68,7 +67,6 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
   // on their cards and listed above the grid. Any subject with no place yet is
   // given the first place with a free seat right here, so it never stays blank.
   const [studyPlaceByCourseId, setStudyPlaceByCourseId] = useState<Record<string, string>>({})
-  const [profileCourseIds, setProfileCourseIds] = useState<string[]>([])
   const [placeData, setPlaceData] = useState<{ places: StudyPlace[]; all: AllPlaceAssignments } | null>(null)
 
   useEffect(() => {
@@ -77,12 +75,10 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
     void (async () => {
       try {
         const [userSnap, all] = await Promise.all([getDoc(doc(db, 'users', uid)), loadExamSchedules()])
-        const courseIds = studentCourseIds(userSnap.data())
-        const mine = new Set(courseIds)
+        // Every subject applies to every student — only the exam's target narrows it.
         if (!cancelled) {
-          setExamSchedules(all.filter((x) => mine.has(x.courseId)))
+          setExamSchedules(all.filter((x) => scheduleIsFor(x, uid)))
           setIsTopTier(Boolean(userSnap.data()?.isTopTier))
-          setProfileCourseIds(courseIds)
         }
       } catch {
         // Non-critical — the grid just shows no exams.
@@ -105,13 +101,13 @@ export function StudentTimetableView({ studentId }: StudentTimetableViewProps = 
     const tt = hasOverride ? (timetableOverride ?? timetable) : timetable
     const el = hasOverride ? (electiveOverride ?? electives) : electives
     if (!tt) return
-    const courseIds = courseIdsOnSchedule(tt, el, profileCourseIds)
+    const courseIds = courseIdsOnSchedule(tt, el)
     let cancelled = false
     void autoAssignMissing(uid, courseIds, placeData.places, placeData.all)
       .then((mine) => { if (!cancelled) setStudyPlaceByCourseId(placeNamesByCourse(mine, placeData.places)) })
       .catch(() => { /* Non-critical — cards just show no place. */ })
     return () => { cancelled = true }
-  }, [uid, placeData, profileCourseIds, hasOverride, timetable, electives, timetableOverride, electiveOverride])
+  }, [uid, placeData, hasOverride, timetable, electives, timetableOverride, electiveOverride])
 
   // One place per student: the one the manager (or the auto-assigner) gave
   // them most often — shown read-only, and on every subject card alike.

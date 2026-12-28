@@ -44,7 +44,7 @@ interface Props {
   /** Student mode: papers staff have opened for this student. */
   openExamIds?: Set<string>
   /** Staff mode: students who can be given access. */
-  roster?: { id: string; name: string; courseIds?: string[] }[]
+  roster?: { id: string; name: string }[]
 }
 
 const STATUS_ICON: Record<PaperStatus, string> = { passed: '✅', ready: '▶️', locked: '🔒' }
@@ -421,10 +421,7 @@ export function QuestionPaperModal({
             key={paper.id}
             paper={paper}
             courseId={paper.courseId || subject.course.id}
-            roster={student ? [student] : (() => {
-              const enrolled = roster.filter((r) => r.courseIds?.includes(subject.course.id))
-              return enrolled.length > 0 ? enrolled : roster
-            })()}
+            roster={student ? [student] : roster}
             statuses={statuses}
           />
         )}

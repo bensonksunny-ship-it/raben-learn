@@ -3,7 +3,7 @@ import { collection, getDocs } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { mapCourseDoc } from '../lib/courses'
 import { formatFirebaseError } from '../lib/formatFirebaseError'
-import { examEnd, loadExamSchedules, type ExamScheduleDraft, type ExamScheduleEntry } from '../lib/examSchedule'
+import { examEnd, loadExamSchedules, scheduleIsFor, type ExamScheduleDraft, type ExamScheduleEntry } from '../lib/examSchedule'
 import { isPass, loadStudentResults, type ExamResult } from '../lib/examMarks'
 import { LEVELS, levelName } from '../lib/levels'
 import { loadMyOpenExams, normTopicTitle, paperMatchesTopic, pathStatuses, setExamOpen, splitPapers } from '../lib/examPath'
@@ -644,6 +644,7 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
   /** "+ Schedule exam" inside a house's paper view — pre-filled with that subject and paper. */
   function openScheduleFor(courseId: string, paper: Exam | null) {
     setPrefill({
+      ...(!isStudent && pickedStudentId ? { targetType: 'students' as const, targetIds: [pickedStudentId] } : {}),
       courseId,
       courseTitle: courses.find((c) => c.id === courseId)?.title ?? '',
       ...(paper ? {
@@ -657,7 +658,8 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
   }
 
   const now = new Date()
-  const upcoming = entries.filter((e) => examEnd(e) >= now)
+  // A student (or the student staff picked) sees only bookings meant for them.
+  const upcoming = entries.filter((e) => examEnd(e) >= now && (!isStudent || !myId || scheduleIsFor(e, myId)))
 
   const houses = LEVELS.map((levelId) => buildHouse(levelId, courses, examInfo, results, isStudent ? 'pass' : 'upload', topicsByCourse))
   const complete = houses.map(isComplete)
@@ -968,11 +970,11 @@ export function ExamSchedulePage({ mode = 'staff' }: { mode?: 'staff' | 'student
           initialKind={inspecting?.kind}
           initialPaperId={inspecting?.paperId}
           initialTopic={inspecting?.topic}
-          entries={isStudent ? upcoming : entries}
+          entries={isStudent ? upcoming : studentId ? entries.filter((e) => scheduleIsFor(e, studentId)) : entries}
           mode={mode}
           statuses={statuses}
           openExamIds={isStudent ? openExamIds : undefined}
-          roster={students.map((s) => ({ id: s.id, name: s.name || s.email, courseIds: s.courseIds }))}
+          roster={students.map((s) => ({ id: s.id, name: s.name || s.email }))}
           student={student ? { id: student.id, name: student.name || student.email } : null}
           results={results}
           onMarkSaved={markSaved}

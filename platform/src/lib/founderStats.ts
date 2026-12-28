@@ -7,7 +7,7 @@ import type { AttendanceCheckpoint, Course, LevelId, ProgressEntry } from '../ty
 export interface FounderInput {
   /** "YYYY-MM-DD", same UTC-anchored convention as `todayStr()`. */
   today: string
-  students: { id: string; active: boolean; createdAt: string | null; courseIds: string[] }[]
+  students: { id: string; active: boolean; createdAt: string | null }[]
   courses: Course[]
   sessions: { id: string; courseId: string; topicCount: number; requiredMinutes: number }[]
   progress: { studentId: string; sessionId: string; entries: ProgressEntry[] }[]
@@ -143,12 +143,13 @@ export function computeFounderStats(input: FounderInput): FounderStats {
     topicsByCourse.set(s.courseId, (topicsByCourse.get(s.courseId) ?? 0) + s.topicCount)
     requiredMinutesByCourse.set(s.courseId, (requiredMinutesByCourse.get(s.courseId) ?? 0) + s.requiredMinutes)
   }
-  const enrolledCourseIds = new Set(active.flatMap((s) => s.courseIds))
+  // Every subject applies to every student.
+  const enrolledCourseIds = new Set(active.length > 0 ? input.courses.map((c) => c.id) : [])
   const levels = LEVELS.flatMap((levelId) => {
     const courseIds = input.courses.filter((c) => c.levelId === levelId).map((c) => c.id)
     let students = 0, total = 0, done = 0
     for (const s of active) {
-      const mine = courseIds.filter((id) => s.courseIds.includes(id))
+      const mine = courseIds
       if (mine.length === 0) continue
       students++
       for (const id of mine) {

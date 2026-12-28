@@ -13,7 +13,7 @@ function formatTime(ms: number) {
   return `${m}m`
 }
 
-interface StudentReport { id: string; name: string; email: string; courseIds: string[]; progress: Record<string, { total: number; done: number; review: number }> }
+interface StudentReport { id: string; name: string; email: string; progress: Record<string, { total: number; done: number; review: number }> }
 
 export function ReportsPage() {
   const [reports, setReports] = useState<StudentReport[]>([])
@@ -91,7 +91,7 @@ export function ReportsPage() {
           const pr = progByStudent.get(sid)?.get(c.id) ?? { done: 0, review: 0 }
           progress[c.id] = { total, done: pr.done, review: pr.review }
         })
-        result.push({ id: sid, name: (x.name as string) ?? '', email: (x.email as string) ?? '', courseIds: (x.courseIds as string[]) ?? [], progress })
+        result.push({ id: sid, name: (x.name as string) ?? '', email: (x.email as string) ?? '', progress })
       })
       result.sort((a, b) => a.name.localeCompare(b.name))
       setReports(result)
@@ -100,10 +100,11 @@ export function ReportsPage() {
     } finally { setLoading(false) }
   }
 
-  const filtered = selectedCourseId === '__all__' ? reports : reports.filter((r) => r.courseIds.includes(selectedCourseId))
+  // Every subject applies to every student — the filter just picks which subject columns show.
+  const filtered = reports
 
   const courseCompletionRates = courses.map((c) => {
-    const relevant = reports.filter((r) => r.courseIds.includes(c.id))
+    const relevant = reports
     const doneCount = relevant.filter((r) => { const p = r.progress[c.id]; return p && p.total > 0 && p.done >= p.total }).length
     return { course: c, enrolled: relevant.length, completed: doneCount, rate: relevant.length > 0 ? Math.round((doneCount / relevant.length) * 100) : 0 }
   })

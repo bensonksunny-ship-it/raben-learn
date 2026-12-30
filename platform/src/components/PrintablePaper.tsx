@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { paperInstructions, paperSections, paperTotal, questionMarks, sectionCaption } from '../lib/writtenPaper'
 import type { Exam, ExamQuestionItem } from '../types'
@@ -107,6 +107,27 @@ export function PrintablePaper({ exam, subject, level, withKey = false, when, cl
   )
 }
 
+/**
+ * Prints `children` alone on clean A4 pages (the browser's Save as PDF downloads it),
+ * then calls `onDone`. The PDF is named after `title`.
+ */
+export function PrintJob({ title, children, onDone }: { title: string; children: ReactNode; onDone: () => void }) {
+  useEffect(() => {
+    const oldTitle = document.title
+    document.title = title
+    document.body.classList.add('pp-printing')
+    window.addEventListener('afterprint', onDone)
+    const t = window.setTimeout(() => window.print(), 60)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('afterprint', onDone)
+      document.body.classList.remove('pp-printing')
+      document.title = oldTitle
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return createPortal(<div className="pp-print-root">{children}</div>, document.body)
+}
+
 /** "Download Question Paper" — opens the print dialog on a clean A4 copy (Save as PDF to download). */
 export function DownloadPaperButton({ exam, subject, level, when, className = 'btn small secondary', disabled }: Omit<PaperProps, 'withKey' | 'className'> & { className?: string; disabled?: boolean }) {
   const [menu, setMenu] = useState(false)
@@ -119,23 +140,6 @@ export function DownloadPaperButton({ exam, subject, level, when, className = 'b
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [menu])
-
-  useEffect(() => {
-    if (!printing) return
-    const oldTitle = document.title
-    // The browser names the saved PDF after the page title.
-    document.title = [exam.title, subject, level, printing.withKey ? 'Answer Key' : ''].filter(Boolean).join(' - ')
-    document.body.classList.add('pp-printing')
-    const done = () => setPrinting(null)
-    window.addEventListener('afterprint', done)
-    const t = window.setTimeout(() => window.print(), 60)
-    return () => {
-      window.clearTimeout(t)
-      window.removeEventListener('afterprint', done)
-      document.body.classList.remove('pp-printing')
-      document.title = oldTitle
-    }
-  }, [printing, exam.title, subject, level])
 
   function go(withKey: boolean) { setMenu(false); setPrinting({ withKey }) }
 
@@ -150,9 +154,10 @@ export function DownloadPaperButton({ exam, subject, level, when, className = 'b
           <button type="button" role="menuitem" onClick={() => go(true)}>🔑 With Answer Key</button>
         </div>
       )}
-      {printing && createPortal(
-        <div className="pp-print-root"><PrintablePaper exam={exam} subject={subject} level={level} when={when} withKey={printing.withKey} /></div>,
-        document.body,
+      {printing && (
+        <PrintJob title={[exam.title, subject, level, printing.withKey ? 'Answer Key' : ''].filter(Boolean).join(' - ')} onDone={() => setPrinting(null)}>
+          <PrintablePaper exam={exam} subject={subject} level={level} when={when} withKey={printing.withKey} />
+        </PrintJob>
       )}
     </div>
   )

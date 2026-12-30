@@ -10,6 +10,7 @@ import { LEVELS, levelName } from '../lib/levels'
 import { appendTopicToCourse, readTopicsFromSessionDoc } from '../lib/topics'
 import { EmptyState } from '../components/EmptyState'
 import { ExamUploadModal, type UploadTarget } from '../components/ExamUploadModal'
+import { ExamResultsModal } from '../components/ExamResultsModal'
 import { isPaperUploaded } from '../lib/examUpload'
 import type { Course, Exam, LevelId } from '../types'
 
@@ -46,6 +47,7 @@ export function ExamListPage() {
   const [courseId, setCourseId] = useState('')
   const [status, setStatus] = useState<'' | Status>('')
   const [editing, setEditing] = useState<{ key: string; target: UploadTarget } | null>(null)
+  const [resultsFor, setResultsFor] = useState<{ course: Course; name: string; papers: Exam[] } | null>(null)
   const canWrite = profile?.roles.some((r) => WRITER_ROLES.includes(r)) ?? false
   /** Inline add form: a level for a new subject, or a subject for a new topic. */
   const [adding, setAdding] = useState<{ kind: 'subject'; level: LevelId | null } | { kind: 'topic'; courseId: string } | null>(null)
@@ -236,7 +238,17 @@ export function ExamListPage() {
                             title={r.status === 'uploaded' ? 'Uploaded' : 'Not uploaded'}
                           >
                             <td className="el-col-sl">{r.slNo ?? '—'}</td>
-                            <td className="el-col-exam">{r.kind === 'main' ? <strong>🏠 Main Exam</strong> : r.name}</td>
+                            <td className="el-col-exam">
+                              <span className="el-exam-cell">
+                                <span>{r.kind === 'main' ? <strong>🏠 Main Exam</strong> : r.name}</span>
+                                {r.status === 'uploaded' && (
+                                  <button type="button" className="btn small ghost el-results-btn"
+                                    onClick={(e) => { e.stopPropagation(); setResultsFor({ course: r.course, name: r.kind === 'main' ? 'Main Exam' : r.name, papers: r.papers.filter(isPaperUploaded) }) }}
+                                    onKeyDown={(e) => e.stopPropagation()}
+                                    aria-label={`Results for ${r.kind === 'main' ? 'Main Exam' : r.name}`}>📊 Results</button>
+                                )}
+                              </span>
+                            </td>
                           </tr>
                         )
                       })}
@@ -251,6 +263,16 @@ export function ExamListPage() {
           })}
         </section>
       ))}
+
+      {resultsFor && (
+        <ExamResultsModal
+          subject={resultsFor.course.title}
+          level={resultsFor.course.levelId !== null ? levelName(resultsFor.course.levelId) : ''}
+          name={resultsFor.name}
+          papers={resultsFor.papers}
+          onClose={() => setResultsFor(null)}
+        />
+      )}
 
       {editing && (
         <ExamUploadModal

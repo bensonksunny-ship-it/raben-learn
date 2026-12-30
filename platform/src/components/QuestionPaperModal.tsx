@@ -5,6 +5,7 @@ import { isPass, PASS_PERCENT, saveExamMark, type ExamResult } from '../lib/exam
 import { levelName } from '../lib/levels'
 import { loadOpenStudents, paperMatchesTopic, setExamOpen, splitPapers, type PaperStatus } from '../lib/examPath'
 import { McqQuiz } from './McqQuiz'
+import { SeeMyAnswersButton } from './AnswerSheet'
 import { DownloadPaperButton, PrintablePaper } from './PrintablePaper'
 import { paperTotal } from '../lib/writtenPaper'
 import type { Course, Exam, LevelId } from '../types'
@@ -279,6 +280,10 @@ export function QuestionPaperModal({
   mode = 'staff', statuses, openExamIds, roster = [],
 }: Props) {
   const isStudent = mode === 'student'
+  const { firebaseUser: me, profile } = useAuth()
+  const myId = isStudent ? me?.uid ?? null : null
+  // A quiz the student just finished stays on screen (score + "See my answers") until they leave it.
+  const [finishedId, setFinishedId] = useState<string | null>(null)
   // Locked to what was clicked: a floor = one subject's Topic Exams; the roof =
   // the level's Main Exams (one subject's, if a subject was named).
   const kind: PaperKind = initialKind ?? 'topic'
@@ -376,7 +381,8 @@ export function QuestionPaperModal({
           </div>
         ) : !paper ? (
           <p className="muted" style={{ textAlign: 'center', padding: '2rem 0' }}>{pinned ? `No exam uploaded for “${initialTopic!.title}” yet.` : `No ${kind === 'topic' ? 'topic exam' : 'main exam'} paper yet.`}</p>
-        ) : isStudent && !(kind === 'topic' && openExamIds?.has(paper.id) && statuses?.get(paper.id) !== 'locked') ? (
+        ) : isStudent && finishedId !== paper.id && !(kind === 'topic' && openExamIds?.has(paper.id) && statuses?.get(paper.id) !== 'locked') ? (
+          <>
           <PaperDetails
             paper={paper}
             kind={kind}
@@ -388,6 +394,10 @@ export function QuestionPaperModal({
             result={results?.get(paper.id)}
             open={openExamIds?.has(paper.id) ?? false}
           />
+          {myId && results?.get(paper.id) && hasQuiz(paper) && (
+            <SeeMyAnswersButton key={paper.id} paper={paper} studentId={myId} info={{ studentName: profile?.name || 'Student', subject: subject?.course.title ?? '', level: levelName(levelId), name: paper.topicTitle || paper.title }} />
+          )}
+          </>
         ) : kind === 'topic' && hasQuiz(paper) ? (
           <div className="qz-card">
             <div className="qz-card-head">
@@ -397,8 +407,10 @@ export function QuestionPaperModal({
             <McqQuiz
               key={paper.id}
               exam={{ ...paper, courseId: paper.courseId || subject?.course.id || '' }}
-              onFinished={onQuizFinished}
+              onFinished={(id, r) => { setFinishedId(id); onQuizFinished(id, r) }}
               onBackToMap={onClose}
+              subject={subject?.course.title ?? ''}
+              level={levelName(levelId)}
               onNextExam={nextChoice && !pinned ? () => setPaperId(nextChoice.exam.id) : undefined}
               staff={!isStudent}
             />

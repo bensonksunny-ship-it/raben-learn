@@ -3,6 +3,7 @@ import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { useAuth } from '../context/AuthContext'
 import { calculateScore } from '../lib/examUtils'
+import { MyAnswers } from './AnswerSheet'
 import { isPass } from '../lib/examMarks'
 import type { Exam, ExamAttempt } from '../types'
 
@@ -24,6 +25,9 @@ interface Props {
   /** Staff editing — adds Edit / Delete on each question (in both views). */
   onUpdateQuestion?: (q: Exam['questions'][number]) => void
   onDeleteQuestion?: (id: string) => void
+  /** For the student's "See my answers" sheet. */
+  subject?: string
+  level?: string
 }
 
 type ViewMode = 'single' | 'whole'
@@ -95,8 +99,8 @@ function OptionList({ q, picked, reveal, onPick }: { q: Question; picked: string
  * saves a submitted `ExamAttempt`, which is what marks the paper done on the
  * level map.
  */
-export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = false, preview = false, onUpdateQuestion, onDeleteQuestion }: Props) {
-  const { firebaseUser } = useAuth()
+export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = false, preview = false, onUpdateQuestion, onDeleteQuestion, subject = '', level = '' }: Props) {
+  const { firebaseUser, profile } = useAuth()
   const questions = useMemo(() => {
     const order = new Map(exam.sections.map((s, i) => [s.id, i]))
     return [...exam.questions].sort((a, b) => (order.get(a.sectionId) ?? 0) - (order.get(b.sectionId) ?? 0))
@@ -112,6 +116,8 @@ export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = fal
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<{ score: number; totalMarks: number } | null>(null)
+  const [saved, setSaved] = useState<ExamAttempt | null>(null)
+  const [reviewing, setReviewing] = useState(false)
   const startedAt = useRef(new Date())
   const autoNext = useRef<number | null>(null)
   useEffect(() => () => { if (autoNext.current !== null) window.clearTimeout(autoNext.current) }, [])
@@ -173,7 +179,8 @@ export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = fal
         totalMarks: questions.reduce((s, x) => s + (marksBySection[x.sectionId] ?? 0), 0),
         source: 'level-map',
       }
-      await addDoc(collection(db, 'examAttempts'), { ...attempt, createdAt: serverTimestamp() })
+      const ref = await addDoc(collection(db, 'examAttempts'), { ...attempt, createdAt: serverTimestamp() })
+      setSaved({ ...attempt, id: ref.id })
       setResult({ score: attempt.score, totalMarks: attempt.totalMarks })
       setFinished(true)
       onFinished(exam.id, { score: attempt.score, totalMarks: attempt.totalMarks })
@@ -195,9 +202,15 @@ export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = fal
           ? <div className="qz-summary-floor passed">🌼 Passed · {result.score}/{result.totalMarks}</div>
           : <div className="qz-summary-floor">Not passed yet · {result.score}/{result.totalMarks}</div>)}
         <div className="qz-summary-actions">
+          {saved && !reviewing && <button type="button" className="btn secondary" onClick={() => setReviewing(true)}>👀 See my answers</button>}
           <button type="button" className="btn secondary" onClick={onBackToMap}>🏠 Back to Level map</button>
           {onNextExam && <button type="button" className="btn primary" onClick={onNextExam}>Next exam →</button>}
         </div>
+        {saved && reviewing && (
+          <div className="qz-summary-review">
+            <MyAnswers paper={exam} attempt={saved} info={{ studentName: profile?.name || 'Student', subject, level, name: exam.topicTitle || exam.title }} onClose={() => setReviewing(false)} />
+          </div>
+        )}
       </div>
     )
   }

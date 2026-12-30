@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { collection, onSnapshot, query, where } from 'firebase/firestore'
 import { db } from '../firebase/config'
+import { examEnd, examStart, loadExamSchedules, scheduleIsFor, type ExamScheduleEntry } from './examSchedule'
 import {
   timeStrToMinutes, todayStr, weekKeyOf, loadEffectiveWeekSchedule,
   createDefaultTimetable, createDefaultElectives,
@@ -10,6 +12,7 @@ import type { ClassTimetable, ElectiveSchedule, Weekday } from '../types'
  * Student class focus: during school hours the student's app is the class view
  * (live timetable + timer + ID-card scanner). Scanning their own ID card opens
  * the hub for up to 5 minutes (30 seconds without use ends it sooner).
+ * While the student has an exam in progress the lock is off until it's over.
  */
 
 /** One class on today's timetable (a locked period or an elective). */
@@ -121,10 +124,41 @@ export function useHubActivity(uid: string | undefined, active: boolean) {
   }, [uid, active])
 }
 
-/** True while a student should only see the class view (class hours, not unlocked by a scan). */
+/**
+ * True while the student has an exam on: a booking for them that's running
+ * right now (start → end), or a paper staff have opened for them (removed once
+ * they finish it). Bookings are re-read every 5 minutes; the clock every 15s.
+ */
+export function useExamInProgress(uid: string | undefined, enabled = true): boolean {
+  const [schedules, setSchedules] = useState<ExamScheduleEntry[]>([])
+  const [openCount, setOpenCount] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (!uid || !enabled) return
+    let cancelled = false
+    const load = () => { void loadExamSchedules().then((all) => { if (!cancelled) setSchedules(all.filter((e) => scheduleIsFor(e, uid))) }).catch(() => { /* keep the last list */ }) }
+    load()
+    const reload = window.setInterval(load, 5 * 60_000)
+    const tick = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => { cancelled = true; window.clearInterval(reload); window.clearInterval(tick) }
+  }, [uid, enabled])
+
+  useEffect(() => {
+    if (!uid || !enabled) return
+    return onSnapshot(query(collection(db, 'exam_access'), where('studentId', '==', uid)),
+      (snap) => setOpenCount(snap.size), () => setOpenCount(0))
+  }, [uid, enabled])
+
+  const running = schedules.some((e) => examStart(e).getTime() <= now && now < examEnd(e).getTime())
+  return enabled && (running || openCount > 0)
+}
+
+/** True while a student should only see the class view (class hours, not unlocked by a scan, no exam on). */
 export function useClassFocusLock(uid: string | undefined, isStudentOnly: boolean): boolean {
   const { inClassHours } = useTodayClasses(isStudentOnly)
   const unlocked = useHubUnlocked(uid)
+  const examOn = useExamInProgress(uid, isStudentOnly && inClassHours)
   useHubActivity(uid, isStudentOnly && inClassHours && unlocked)
-  return isStudentOnly && inClassHours && !unlocked
+  return isStudentOnly && inClassHours && !unlocked && !examOn
 }

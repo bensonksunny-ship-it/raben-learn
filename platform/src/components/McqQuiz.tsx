@@ -7,6 +7,8 @@ import { isPass } from '../lib/examMarks'
 import type { Exam, ExamAttempt } from '../types'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
+/** Single-question view moves on by itself this long after an answer — time to see the right/wrong mark. */
+const AUTO_NEXT_MS = 1100
 
 interface Props {
   exam: Exam
@@ -111,6 +113,8 @@ export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = fal
   const [error, setError] = useState('')
   const [result, setResult] = useState<{ score: number; totalMarks: number } | null>(null)
   const startedAt = useRef(new Date())
+  const autoNext = useRef<number | null>(null)
+  useEffect(() => () => { if (autoNext.current !== null) window.clearTimeout(autoNext.current) }, [])
 
   const total = questions.length
   const q = questions[Math.min(index, Math.max(0, questions.length - 1))]
@@ -139,6 +143,14 @@ export function McqQuiz({ exam, onFinished, onBackToMap, onNextExam, staff = fal
   function choose(qid: string, option: string) {
     if (answers[qid] !== undefined) return
     setAnswers((prev) => ({ ...prev, [qid]: option }))
+    // One question at a time: go on to the next once the mark has shown, unless the student has moved meanwhile.
+    const at = questions.findIndex((x) => x.id === qid)
+    if (view !== 'single' || at < 0 || at >= total - 1) return
+    if (autoNext.current !== null) window.clearTimeout(autoNext.current)
+    autoNext.current = window.setTimeout(() => {
+      autoNext.current = null
+      setIndex((cur) => (cur === at ? at + 1 : cur))
+    }, AUTO_NEXT_MS)
   }
 
   async function finish() {

@@ -19,7 +19,7 @@ import { loadApplication, type ApplicationStatus } from '../../lib/studentApplic
 import { QrScanner } from '../../components/kiosk/QrScanner'
 import { parseScanQr } from '../../lib/kioskScan'
 import { recordClassScan } from '../../lib/classLogin'
-import { relockHub, unlockHub, useHubUnlocked, useTodayClasses } from '../../lib/classFocus'
+import { relockHub, unlockHub, useExamInProgress, useHubUnlocked, useTodayClasses } from '../../lib/classFocus'
 
 // This one genuinely isn't loaded anywhere else yet, so lazy-loading it here keeps
 // its (PriorityScheduler-pulling) chunk out of the main bundle until opened.
@@ -175,7 +175,9 @@ export function StudentDashboard() {
   // opens the hub for up to 5 minutes — 30 seconds without use locks it sooner.
   const hubUnlocked = useHubUnlocked(uid)
   const [scanMsg, setScanMsg] = useState<{ tone: 'ok' | 'error' | 'busy'; text: string } | null>(null)
-  const scanLocked = inClassHours && !hubUnlocked
+  // An exam in progress keeps the hub open until it's over.
+  const examOn = useExamInProgress(uid, inClassHours)
+  const scanLocked = inClassHours && !hubUnlocked && !examOn
   function onScan(text: string): boolean {
     const card = parseScanQr(text)
     if (!card) { setScanMsg({ tone: 'error', text: "That isn't an ID card QR code." }); return false }

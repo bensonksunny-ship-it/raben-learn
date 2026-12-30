@@ -7,6 +7,9 @@ import { useAuth } from '../../context/AuthContext'
 import { calculateScore, formatTime } from '../../lib/examUtils'
 import type { Exam, ExamAttempt, ExamQuestionItem } from '../../types'
 
+/** After a first answer, the next question follows this quickly. */
+const AUTO_NEXT_MS = 400
+
 export default function ExamRunner() {
   const { courseId, examId } = useParams<{ courseId: string; examId: string }>()
   const location = useLocation()
@@ -27,6 +30,8 @@ export default function ExamRunner() {
   const startedAtRef = useRef<number>(Date.now())
   const attemptIdRef = useRef<string | null>(null)
   const autoSubmitFired = useRef(false)
+  const autoNext = useRef<number | null>(null)
+  useEffect(() => () => { if (autoNext.current !== null) window.clearTimeout(autoNext.current) }, [])
 
   useEffect(() => {
     void load()
@@ -134,8 +139,19 @@ export default function ExamRunner() {
   }, [attempt, questions, currentIdx, goNext, goPrev])
 
   async function selectAnswer(questionId: string, option: string) {
+    const first = answers[questionId] === undefined
     const next = { ...answers, [questionId]: option }
     setAnswers(next)
+    // A first answer moves on to the next question; changing an answer stays put.
+    const at = questions.findIndex((q) => q.id === questionId)
+    if (first && at >= 0 && at < questions.length - 1) {
+      if (autoNext.current !== null) window.clearTimeout(autoNext.current)
+      autoNext.current = window.setTimeout(() => {
+        autoNext.current = null
+        setDirection(1)
+        setCurrentIdx((cur) => (cur === at ? at + 1 : cur))
+      }, AUTO_NEXT_MS)
+    }
     if (!attemptIdRef.current) return
     try {
       await updateDoc(doc(db, 'examAttempts', attemptIdRef.current), {

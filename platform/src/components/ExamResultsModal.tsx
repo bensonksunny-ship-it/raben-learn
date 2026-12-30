@@ -4,7 +4,8 @@ import { db } from '../firebase/config'
 import { isPass, PASS_PERCENT } from '../lib/examMarks'
 import { mapUserDoc } from '../lib/userUtils'
 import { PrintJob } from './PrintablePaper'
-import { AnswerReview, AnswerSheet, fmtDate, fmtTime, isRight, pctOf } from './AnswerSheet'
+import { AnswerReview, AnswerSheet } from './AnswerSheet'
+import { fmtDate, fmtTime, isRight, pctOf } from '../lib/answerSheet'
 import type { Exam, ExamAttempt } from '../types'
 
 interface Props {
